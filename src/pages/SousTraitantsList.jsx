@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { Plus, Search, Edit, Trash2, Building2, Eye, Mail } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Building2, Eye, Mail, LayoutGrid, Table as TableIcon } from "lucide-react";
 import { EmailsArtisansModal } from "@/components/artisan/EmailsArtisansModal.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,9 +12,27 @@ import { useAuth } from "@/hooks/useAuth.jsx";
 import { useToast } from "@/components/ui/use-toast";
 import { isGerant } from "@/lib/postes";
 import { PastilleConformite } from "@/components/attestations/PastilleConformite.jsx";
+import { SousTraitantsTable } from "@/components/artisan/SousTraitantsTable.jsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { getEtatAttestations } from "@/lib/attestations";
+
+const CLE_VUE = "sousTraitants.vue";
+const lireVue = () => {
+  try { return localStorage.getItem(CLE_VUE) === "tableau" ? "tableau" : "cartes"; } catch { return "cartes"; }
+};
+
+// Filtre "statut" : à jour / expire bientôt / pas à jour
+const correspondStatut = (etat, filtre) => {
+  const statuts = [etat.decennale.statut, etat.urssaf.statut];
+  if (filtre === "ko") return statuts.includes("ko");
+  if (filtre === "bientot") return statuts.includes("bientot") && !statuts.includes("ko");
+  if (filtre === "ok") return !statuts.includes("ko");
+  return true;
+};
 
 export function SousTraitantsList() {
-  const { sousTraitants = [], loading, deleteSousTraitant, getConformite } = useSousTraitant();
+  const { sousTraitants = [], loading, deleteSousTraitant, getConformite, attestations = [] } = useSousTraitant();
   const { profile } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -32,6 +50,15 @@ export function SousTraitantsList() {
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEmailsOpen, setIsEmailsOpen] = useState(false);
+  const [vue, setVue] = useState(lireVue);
+  const [filtreLot, setFiltreLot] = useState("tous");
+  const [filtreStatut, setFiltreStatut] = useState("tous");
+  const [masquerInactifs, setMasquerInactifs] = useState(true);
+
+  const changerVue = (v) => {
+    setVue(v);
+    try { localStorage.setItem(CLE_VUE, v); } catch { /* stockage indisponible */ }
+  };
 
   const ouvrirFiche = (st) => navigate(`/sous-traitants/${st.id}`);
 
@@ -40,10 +67,23 @@ export function SousTraitantsList() {
     navigate(`/sous-traitants/${artisan.id}`, { state: { proposerCompte: true } });
   };
 
-  // ✅ Filtre + tri alphabétique
+  // État décennale / URSSAF détaillé par artisan
+  const artisans = useMemo(() => {
+    const parArtisan = {};
+    for (const a of attestations) (parArtisan[a.soustraitant_id] = parArtisan[a.soustraitant_id] || []).push(a);
+    const maintenant = new Date();
+    return (sousTraitants ?? []).map((st) => ({ ...st, etat: getEtatAttestations(parArtisan[st.id] || [], st, maintenant) }));
+  }, [sousTraitants, attestations]);
+
+  const lotsDisponibles = useMemo(
+    () => [...new Set(artisans.flatMap((st) => st.assigned_lots || []))].sort((a, b) => a.localeCompare(b)),
+    [artisans]
+  );
+
+  // ✅ Filtres + tri alphabétique
   const filtered = useMemo(() => {
     const term = search.toLowerCase();
-    return (sousTraitants ?? [])
+    return artisans
       .filter(
         st =>
           st.nomsocieteST?.toLowerCase().includes(term) ||
@@ -52,8 +92,16 @@ export function SousTraitantsList() {
           st.email?.toLowerCase().includes(term) ||
           st.telephone?.toLowerCase().includes(term)
       )
+      .filter(st => filtreLot === "tous" || (st.assigned_lots || []).includes(filtreLot))
+      .filter(st => correspondStatut(st.etat, filtreStatut))
+      .filter(st => !masquerInactifs || st.travaille_actuellement !== false)
       .sort((a, b) => (a.nomsocieteST || "").localeCompare(b.nomsocieteST || "")); // ✅ Tri A-Z
-  }, [sousTraitants, search]);
+  }, [artisans, search, filtreLot, filtreStatut, masquerInactifs]);
+
+  const compteurs = useMemo(() => ({
+    ko: filtered.filter(st => correspondStatut(st.etat, "ko")).length,
+    bientot: filtered.filter(st => correspondStatut(st.etat, "bientot")).length,
+  }), [filtered]);
 
   if (loading) {
     return <div className="flex justify-center items-center h-64">Chargement des sous-traitants...</div>;
@@ -81,16 +129,57 @@ export function SousTraitantsList() {
         </div>
       </div>
 
-      {/* RECHERCHE */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Rechercher un sous-traitant..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="pl-8"
-        />
+      {/* RECHERCHE + FILTRES */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:flex-wrap">
+        <div className="relative w-full lg:max-w-xs">
+          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher un sous-traitant..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="pl-8"
+          />
+        </div>
+
+        <Select value={filtreLot} onValueChange={setFiltreLot}>
+          <SelectTrigger className="w-full lg:w-52"><SelectValue placeholder="Lot" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tous">Tous les lots</SelectItem>
+            {lotsDisponibles.map(lot => <SelectItem key={lot} value={lot}>{lot}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Select value={filtreStatut} onValueChange={setFiltreStatut}>
+          <SelectTrigger className="w-full lg:w-48"><SelectValue placeholder="Statut" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tous">Tous les statuts</SelectItem>
+            <SelectItem value="ok">À jour</SelectItem>
+            <SelectItem value="bientot">Expire bientôt</SelectItem>
+            <SelectItem value="ko">Pas à jour</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+          <Checkbox checked={masquerInactifs} onCheckedChange={v => setMasquerInactifs(v === true)} />
+          Masquer ceux qui ne travaillent plus
+        </label>
+
+        <div className="inline-flex rounded-md border p-0.5 lg:ml-auto self-start">
+          <Button size="sm" variant={vue === "cartes" ? "secondary" : "ghost"} onClick={() => changerVue("cartes")}>
+            <LayoutGrid className="mr-1.5 h-4 w-4" /> Cartes
+          </Button>
+          <Button size="sm" variant={vue === "tableau" ? "secondary" : "ghost"} onClick={() => changerVue("tableau")}>
+            <TableIcon className="mr-1.5 h-4 w-4" /> Tableau
+          </Button>
+        </div>
       </div>
+
+      {/* COMPTEUR */}
+      <p className="text-sm text-muted-foreground">
+        {filtered.length} artisan{filtered.length > 1 ? "s" : ""}
+        {compteurs.ko > 0 && <> · <span className="text-red-600 font-medium">{compteurs.ko} pas à jour</span></>}
+        {compteurs.bientot > 0 && <> · <span className="text-orange-600 font-medium">{compteurs.bientot} expire{compteurs.bientot > 1 ? "nt" : ""} bientôt</span></>}
+      </p>
 
       {/* LISTE */}
       {filtered.length === 0 ? (
@@ -98,6 +187,13 @@ export function SousTraitantsList() {
           <Building2 className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
           Aucun sous-traitant trouvé.
         </div>
+      ) : vue === "tableau" ? (
+        <SousTraitantsTable
+          lignes={filtered}
+          onOuvrir={ouvrirFiche}
+          onSupprimer={handleDelete}
+          peutSupprimer={peutSupprimer}
+        />
       ) : (
         <motion.div
           className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
