@@ -8,7 +8,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ChantierCard } from '@/components/ChantierCard.jsx';
 import { ChantierForm } from '@/components/ChantierForm.jsx';
-import { Plus, Search, Filter, LayoutGrid, List, HardHat } from 'lucide-react';
+import { ChantiersTable } from '@/components/ChantiersTable.jsx';
+import { Plus, Search, Filter, LayoutGrid, Table as TableIcon, HardHat } from 'lucide-react';
+
+const CLE_VUE = 'chantiers.vue';
+const lireVue = () => {
+  try { return localStorage.getItem(CLE_VUE) === 'tableau' ? 'tableau' : 'cartes'; } catch { return 'cartes'; }
+};
 
 export function ChantiersList() {
   const { chantiers, loading } = useChantier();
@@ -17,7 +23,12 @@ export function ChantiersList() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState(searchParams.get('statut') || '');
   const [isDialogOpen, setIsDialogOpen] = useState(searchParams.get('action') === 'new');
-  const [viewMode, setViewMode] = useState('grid');
+  const [vue, setVue] = useState(lireVue);
+
+  const changerVue = (v) => {
+    setVue(v);
+    try { localStorage.setItem(CLE_VUE, v); } catch { /* stockage indisponible */ }
+  };
 
   useEffect(() => {
     const statutParam = searchParams.get('statut');
@@ -114,29 +125,27 @@ export function ChantiersList() {
           </Select>
         </div>
 
-        <div className="flex items-center space-x-1">
-          <Button
-            variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-            size="icon"
-            onClick={() => setViewMode('grid')}
-            title="Vue Grille"
-          >
-            <LayoutGrid className="h-5 w-5" />
+        <div className="inline-flex rounded-md border p-0.5 self-start">
+          <Button size="sm" variant={vue === 'cartes' ? 'secondary' : 'ghost'} onClick={() => changerVue('cartes')}>
+            <LayoutGrid className="mr-1.5 h-4 w-4" /> Cartes
           </Button>
-          <Button
-            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
-            size="icon"
-            onClick={() => setViewMode('list')}
-            title="Vue Liste"
-          >
-            <List className="h-5 w-5" />
+          <Button size="sm" variant={vue === 'tableau' ? 'secondary' : 'ghost'} onClick={() => changerVue('tableau')}>
+            <TableIcon className="mr-1.5 h-4 w-4" /> Tableau
           </Button>
         </div>
       </div>
 
-      {filteredChantiers.length > 0 ? (
+      {filteredChantiers.length > 0 && (
+        <p className="text-sm text-muted-foreground -mt-2">
+          {filteredChantiers.length} chantier{filteredChantiers.length > 1 ? 's' : ''}
+        </p>
+      )}
+
+      {filteredChantiers.length > 0 && vue === 'tableau' ? (
+        <ChantiersTable chantiers={filteredChantiers} />
+      ) : filteredChantiers.length > 0 ? (
         <motion.div
-          className={viewMode === 'grid' ? 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ staggerChildren: 0.05 }}
