@@ -16,6 +16,11 @@ const JOURS_FERIES = [
   '2026-07-14', '2026-08-15', '2026-11-01', '2026-11-11', '2026-12-25',
 ];
 
+// Rayures diagonales des tâches non attribuées (par-dessus la couleur de statut)
+const HACHURES = {
+  backgroundImage: 'repeating-linear-gradient(135deg, rgba(51, 65, 85, 0.22) 0 3px, transparent 3px 8px)',
+};
+
 export function CalendrierView({
   taches = [],
   lots = [],
@@ -285,6 +290,12 @@ export function CalendrierView({
             <div className="w-4 h-4 rounded bg-red-600"></div>
             {isArtisanView ? 'Jour indisponible' : 'Conflit / Artisan indisponible'}
           </span>
+          {!isArtisanView && (
+            <span className="flex items-center gap-1">
+              <div className="w-4 h-4 rounded border border-dashed border-green-500 bg-green-100" style={HACHURES}></div>
+              À attribuer (aucun artisan)
+            </span>
+          )}
           {modifsNonVuesParTache && (
             <span className="flex items-center gap-1">
               <div className={cn('w-3 h-3 rounded-full', PASTILLE_MODIF_CLASS)}></div>
@@ -388,16 +399,20 @@ export function CalendrierView({
                   )}
 
                   <div className="space-y-1">
-                    {tachesForDay.map((tache, idx) => (
+                    {tachesForDay.map((tache, idx) => {
+                      // Tâche sans artisan ni fournisseur : hachures sur la couleur de statut
+                      const nonAttribuee = !isArtisanView && !tache.assigneid;
+                      return (
                       <div
                         key={`${tache.id}-${idx}`}
                         className={cn(
                           'p-1 rounded border text-[10px] transition-opacity relative',
                           tache.tacheColor || '',
+                          nonAttribuee && 'border-dashed',
                           onEditTache && 'cursor-pointer hover:opacity-80'
                         )}
-                        style={tache.tacheStyle || {}}
-                        title={`${tache.lotNom}: ${tache.displayName}${onEditTache ? ' - Cliquer pour voir détails' : ''}`}
+                        style={{ ...(tache.tacheStyle || {}), ...(nonAttribuee ? HACHURES : {}) }}
+                        title={`${tache.lotNom}: ${tache.displayName}${nonAttribuee ? ' — À attribuer' : ''}${onEditTache ? ' - Cliquer pour voir détails' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (onEditTache) {
@@ -424,7 +439,8 @@ export function CalendrierView({
                           )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
