@@ -19,7 +19,7 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { StorageImage } from '@/components/StorageImage.jsx';
 import { openStorageFile } from '@/lib/storage';
-import { CommentairesBloc } from '@/components/planning/CommentairesBloc.jsx';
+import { CommentairesBloc, noteTerminee } from '@/components/planning/CommentairesBloc.jsx';
 
 export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
   const params = useParams();
@@ -46,7 +46,7 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
   const [prefilledDate, setPrefilledDate] = useState(null);
 
   // ✅ ÉTAT COMMENTAIRES
-  const [filtreCommentaires, setFiltreCommentaires] = useState('tout'); // tout | journal | bureau_etudes | archives
+  const [filtreCommentaires, setFiltreCommentaires] = useState('tout'); // tout | journal | bureau_etudes
 
   const chantier = useMemo(() => chantiers.find(c => c.id === chantierId), [chantiers, chantierId]);
 
@@ -76,18 +76,15 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
   // Sans catégorie (anciens commentaires) = journal
   const estJournal = (c) => (c.categorie || 'journal') === 'journal';
   const estBE = (c) => c.categorie === 'bureau_etudes';
-  const actifs = useMemo(() => commentaires.filter(c => !c.archive), [commentaires]);
-  const archives = useMemo(() => commentaires.filter(c => c.archive), [commentaires]);
-  const commentairesJournal = useMemo(() => actifs.filter(estJournal), [actifs]);
-  const commentairesBE = useMemo(() => actifs.filter(estBE), [actifs]);
-  const archivesJournal = useMemo(() => archives.filter(estJournal), [archives]);
-  const archivesBE = useMemo(() => archives.filter(estBE), [archives]);
+  // Chaque bloc reçoit toutes ses notes et gère ses propres filtres
+  const commentairesJournal = useMemo(() => commentaires.filter(estJournal), [commentaires]);
+  const commentairesBE = useMemo(() => commentaires.filter(estBE), [commentaires]);
+  const nbActives = (notes) => notes.filter(c => !noteTerminee(c)).length;
 
   const FILTRES_COMMENTAIRES = [
-    { value: 'tout', label: 'Tout', count: commentairesJournal.length + commentairesBE.length },
-    { value: 'journal', label: 'Journal', count: commentairesJournal.length },
-    { value: 'bureau_etudes', label: "Bureau d'Études", count: commentairesBE.length },
-    { value: 'archives', label: 'Archivés', count: archives.length },
+    { value: 'tout', label: 'Tout', count: nbActives(commentairesJournal) + nbActives(commentairesBE) },
+    { value: 'journal', label: 'Journal', count: nbActives(commentairesJournal) },
+    { value: 'bureau_etudes', label: "Bureau d'Études", count: nbActives(commentairesBE) },
   ];
 
   // =========================================
@@ -613,20 +610,11 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
         ))}
       </div>
 
-      {filtreCommentaires === 'archives' ? (
-        <>
-          <CommentairesBloc categorie="journal" chantierId={chantierId} commentaires={archivesJournal} archives className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
-          <CommentairesBloc categorie="bureau_etudes" chantierId={chantierId} commentaires={archivesBE} archives className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
-        </>
-      ) : (
-        <>
-          {filtreCommentaires !== 'bureau_etudes' && (
-            <CommentairesBloc categorie="journal" chantierId={chantierId} commentaires={commentairesJournal} className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
-          )}
-          {filtreCommentaires !== 'journal' && (
-            <CommentairesBloc categorie="bureau_etudes" chantierId={chantierId} commentaires={commentairesBE} className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
-          )}
-        </>
+      {filtreCommentaires !== 'bureau_etudes' && (
+        <CommentairesBloc categorie="journal" chantierId={chantierId} commentaires={commentairesJournal} className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
+      )}
+      {filtreCommentaires !== 'journal' && (
+        <CommentairesBloc categorie="bureau_etudes" chantierId={chantierId} commentaires={commentairesBE} className={isEmbedded ? 'shadow-none border-0 mt-4' : 'mt-4'} />
       )}
 
       {/* MODALES */}

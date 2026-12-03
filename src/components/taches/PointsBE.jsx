@@ -207,13 +207,25 @@ function CarteAjout(props) {
  * - onModifier(transformer) : transformer(lignes) → nouvelles lignes (relu en base avant écriture)
  * - onAjouter(point) : ajoute une tâche ; absent = pas d'ajout
  * - auteur : nom de l'utilisateur connecté (auteur des commentaires)
- * - filtreJour : n'affiche que les tâches prévues aujourd'hui et celles sans date
+ * - filtreJour : n'affiche que les tâches prévues aujourd'hui, en retard ou sans date
+ * - masquerCoches : les tâches terminées sont masquées (après un court instant quand on vient de cocher)
+ * - onToutTermine() : appelé quand on vient de cocher la dernière tâche non terminée
  */
-export function TableauPointsBE({ lignes, lectureSeule, auteur, onModifier, onErreur, onAjouter, filtreJour = false }) {
+const DELAI_MASQUAGE_MS = 1200;
+
+export function TableauPointsBE({
+  lignes, lectureSeule, auteur, onModifier, onErreur, onAjouter,
+  filtreJour = false, masquerCoches = false, onToutTermine,
+}) {
   const mobile = useEstMobile();
+  // Tâches cochées à l'instant : encore visibles un court moment pour voir la coche se faire
+  const [justeCochees, setJusteCochees] = useState(() => new Set());
+  const cle = (ligne, index) => ligne.id || `i${index}`;
+
   // On garde la position d'origine de chaque tâche : elle sert à la retrouver pour l'enregistrer
   const visibles = lignes
     .map((ligne, index) => ({ ligne, index }))
+    .filter(({ ligne, index }) => !masquerCoches || !ligne.checked || justeCochees.has(cle(ligne, index)))
     .filter(({ ligne }) => !filtreJour || estPourAujourdhui(ligne));
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   const peutAjouter = !lectureSeule && !!onAjouter;
@@ -241,10 +253,18 @@ export function TableauPointsBE({ lignes, lectureSeule, auteur, onModifier, onEr
       commentaire_le: commentaire ? new Date().toISOString() : null,
     }),
     qui: (qui) => maj(ligne, index, { qui }),
-    termine: () => maj(ligne, index, {
-      checked: !ligne.checked,
-      termine_le: !ligne.checked ? new Date().toISOString() : null,
-    }),
+    termine: async () => {
+      const coche = !ligne.checked;
+      // Dernière tâche non terminée de la note ?
+      const derniere = coche && lignes.every((l, i) => i === index || l.checked);
+      if (coche) {
+        const k = cle(ligne, index);
+        setJusteCochees(s => new Set(s).add(k));
+        setTimeout(() => setJusteCochees(s => { const n = new Set(s); n.delete(k); return n; }), DELAI_MASQUAGE_MS);
+      }
+      const res = await maj(ligne, index, { checked: coche, termine_le: coche ? new Date().toISOString() : null });
+      if (derniere && res?.success) onToutTermine?.();
+    },
     supprimer: () => supprimer(ligne, index),
   });
 
@@ -257,10 +277,13 @@ export function TableauPointsBE({ lignes, lectureSeule, auteur, onModifier, onEr
   );
 
   if (visibles.length === 0 && !ajoutOuvert) {
-    if (filtreJour && lignes.length > 0) {
+    if (lignes.length > 0) {
+      const message = filtreJour && lignes.some(l => !l.checked)
+        ? "Aucune tâche pour aujourd'hui."
+        : 'Toutes les tâches sont terminées.';
       return (
         <>
-          <p className="rounded-md bg-white/70 px-3 py-2 text-sm italic text-slate-500">Aucune tâche pour aujourd'hui.</p>
+          <p className="rounded-md bg-white/70 px-3 py-2 text-sm italic text-slate-500">{message}</p>
           {boutonAjout}
         </>
       );

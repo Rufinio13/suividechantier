@@ -7,21 +7,12 @@ import { useToast } from '@/components/ui/use-toast';
 import { useChantier } from '@/context/ChantierContext';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
 import { parseTaches, SaisieRapide } from '@/components/taches/TachesInline.jsx';
-import { CommentaireCarte, BoutonAujourdhui, noteAPourAujourdhui } from '@/components/planning/CommentairesBloc.jsx';
+import {
+  CommentaireCarte, FiltresNotes, FILTRES_PAR_DEFAUT, filtrerNotes, noteTerminee,
+} from '@/components/planning/CommentairesBloc.jsx';
 import { estEnRetard } from '@/lib/bureauEtudes';
 
 const SELECT = 'h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-const STATUTS = [
-  { value: 'a_faire', label: 'À réaliser' },
-  { value: 'tous', label: 'Toutes les notes' },
-];
-
-// Note encore à traiter : aucun point, ou au moins un point non coché
-const noteARealiser = (note) => {
-  const pts = parseTaches(note.texte);
-  return pts.length === 0 || pts.some(p => !p.checked);
-};
 
 export function BureauEtudes() {
   const { toast } = useToast();
@@ -29,8 +20,7 @@ export function BureauEtudes() {
   const { commentaires, loading, addCommentaire } = useCommentaires();
 
   const [filtreChantier, setFiltreChantier] = useState('');
-  const [filtreStatut, setFiltreStatut] = useState('a_faire');
-  const [filtreJour, setFiltreJour] = useState(false);
+  const [filtres, setFiltres] = useState(FILTRES_PAR_DEFAUT);
 
   // Nouvelle note
   const [nvChantier, setNvChantier] = useState('');
@@ -42,10 +32,18 @@ export function BureauEtudes() {
     [chantiers]
   );
 
-  const notesBE = useMemo(
-    () => commentaires.filter(c => c.categorie === 'bureau_etudes' && !c.archive),
+  // Toutes les notes BE ; les compteurs ne portent que sur les notes en cours (non terminées)
+  const toutesNotesBE = useMemo(
+    () => commentaires.filter(c => c.categorie === 'bureau_etudes'),
     [commentaires]
   );
+  const notesBE = useMemo(() => toutesNotesBE.filter(c => !noteTerminee(c)), [toutesNotesBE]);
+
+  const notesDuFiltreChantier = useMemo(
+    () => toutesNotesBE.filter(n => !filtreChantier || n.chantier_id === filtreChantier),
+    [toutesNotesBE, filtreChantier]
+  );
+  const nbTerminees = notesDuFiltreChantier.filter(noteTerminee).length;
 
   const compteurs = useMemo(() => {
     const pts = notesBE.flatMap(n => parseTaches(n.texte));
@@ -59,18 +57,17 @@ export function BureauEtudes() {
   // Une section par chantier, ses notes en dessous (les plus récentes en premier)
   const sections = useMemo(() => {
     const parChantier = new Map();
-    notesBE.forEach(note => {
-      if (filtreChantier && note.chantier_id !== filtreChantier) return;
-      if (filtreStatut === 'a_faire' && !noteARealiser(note)) return;
-      if (filtreJour && !noteAPourAujourdhui(note)) return;
+    const recentes = [...notesDuFiltreChantier].sort((a, b) => new Date(b.date) - new Date(a.date));
+    filtrerNotes(recentes, filtres).forEach(note => {
       if (!parChantier.has(note.chantier_id)) parChantier.set(note.chantier_id, []);
       parChantier.get(note.chantier_id).push(note);
     });
     return chantiersTries
       .filter(c => parChantier.has(c.id))
       .map(c => {
-        const notes = parChantier.get(c.id).sort((a, b) => new Date(b.date) - new Date(a.date));
-        const pts = notes.flatMap(n => parseTaches(n.texte));
+        const notes = parChantier.get(c.id);
+        // Compteurs de la ligne chantier : notes en cours seulement
+        const pts = notes.filter(n => !noteTerminee(n)).flatMap(n => parseTaches(n.texte));
         return {
           chantier: c,
           notes,
@@ -79,12 +76,12 @@ export function BureauEtudes() {
           nbRetard: pts.filter(estEnRetard).length,
         };
       });
-  }, [notesBE, chantiersTries, filtreChantier, filtreStatut, filtreJour]);
+  }, [notesDuFiltreChantier, chantiersTries, filtres]);
 
   const chantiersAvecNotes = useMemo(() => {
-    const ids = new Set(notesBE.map(n => n.chantier_id));
+    const ids = new Set(toutesNotesBE.map(n => n.chantier_id));
     return chantiersTries.filter(c => ids.has(c.id));
-  }, [chantiersTries, notesBE]);
+  }, [chantiersTries, toutesNotesBE]);
 
   const creerNote = async () => {
     if (!nvChantier || !nvTitre.trim() || envoi) return;
@@ -156,15 +153,7 @@ export function BureauEtudes() {
           <option value="">Tous les chantiers</option>
           {chantiersAvecNotes.map(c => <option key={c.id} value={c.id}>{c.nomchantier}</option>)}
         </select>
-        <div className="inline-flex rounded-md border border-input p-0.5 bg-white">
-          {STATUTS.map(s => (
-            <button key={s.value} type="button" onClick={() => setFiltreStatut(s.value)}
-              className={`px-3 h-8 text-sm rounded ${filtreStatut === s.value ? 'bg-[#f0ebe2] font-semibold text-[#683B11]' : 'text-slate-600'}`}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-        <BoutonAujourdhui actif={filtreJour} onClick={() => setFiltreJour(f => !f)} />
+        <FiltresNotes filtres={filtres} setFiltres={setFiltres} nbTerminees={nbTerminees} />
       </div>
 
       {/* Tableau : une ligne par chantier, ses notes en dessous */}
@@ -172,9 +161,11 @@ export function BureauEtudes() {
         <p className="py-8 text-center text-sm text-muted-foreground">Chargement…</p>
       ) : sections.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          {notesBE.length === 0
+          {toutesNotesBE.length === 0
             ? "Aucune note du bureau d'études pour le moment."
-            : filtreJour ? "Aucune tâche pour aujourd'hui, en retard ou sans date." : 'Aucune note à réaliser.'}
+            : filtres.jour
+              ? "Aucune tâche pour aujourd'hui, en retard ou sans date."
+              : 'Aucune note en cours. Activez « Notes terminées » pour voir les autres.'}
         </p>
       ) : (
         <div className="rounded-lg border border-[#e8e2d9] bg-white overflow-hidden">
@@ -199,7 +190,8 @@ export function BureauEtudes() {
               </div>
               <ul className="space-y-3 p-3 sm:p-4">
                 {notes.map(note => (
-                  <CommentaireCarte key={note.id} commentaire={note} archives={false} filtreJour={filtreJour} />
+                  <CommentaireCarte key={note.id} commentaire={note}
+                    filtreJour={filtres.jour} masquerCoches={!filtres.terminees} />
                 ))}
               </ul>
             </section>

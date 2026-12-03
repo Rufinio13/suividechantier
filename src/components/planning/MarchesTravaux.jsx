@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Briefcase, CheckCircle, Clock, FileText, Download, Trash2, RotateCcw } from 'lucide-react';
+import { Briefcase, CheckCircle, Clock, FileText, Download, Trash2, RotateCcw, Plus, Link2, Upload } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { DocumentUploadModal } from './DocumentUploadModal';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -20,6 +22,11 @@ export function MarchesTravaux({ chantierId }) {
   const [loading, setLoading] = useState(true);
   const [generationPdf, setGenerationPdf] = useState(false);
   const [voirRetires, setVoirRetires] = useState(false);
+  const [documentsMarches, setDocumentsMarches] = useState([]);
+  // Lot pour lequel on ajoute un marché oublié ; upload = dépôt d'un nouveau fichier
+  const [ajoutPour, setAjoutPour] = useState(null);
+  const [uploadPour, setUploadPour] = useState(null);
+  const [rattachement, setRattachement] = useState(false);
 
   // Lots retirés du tableau pour ce chantier (« pas à faire »)
   const lotsRetires = useMemo(() => {
@@ -105,9 +112,9 @@ export function MarchesTravaux({ chantierId }) {
   };
 
   // ✅ Charger les marchés de travaux avec les documents
-  const fetchMarches = async () => {
+  const fetchMarches = async (silencieux = false) => {
     try {
-      setLoading(true);
+      if (!silencieux) setLoading(true);
       
       // Récupérer tous les documents de type marche_travaux pour ce chantier
       const { data: documents, error: docError } = await supabase
@@ -133,10 +140,12 @@ export function MarchesTravaux({ chantierId }) {
           ...marche,
           signature_date: doc?.signature_artisan_date || null,
           signature_statut: doc?.signature_statut || null,
+          nom_fichier: doc?.nom_fichier || null,
         };
       });
 
       setMarches(marchesAvecDocs);
+      setDocumentsMarches(documents || []);
     } catch (error) {
       console.error('Erreur chargement marchés:', error);
       toast({
@@ -154,6 +163,11 @@ export function MarchesTravaux({ chantierId }) {
       fetchMarches();
     }
   }, [chantierId]);
+
+  const nomLot = (id) => {
+    const l = lots.find(x => x.id === id);
+    return l ? (l.nom || l.lot) : null;
+  };
 
   // ✅ Créer une ligne par lot avec les infos du marché (si existe)
   const toutesLignes = useMemo(() => {
@@ -176,9 +190,66 @@ export function MarchesTravaux({ chantierId }) {
         dateSignature: marche?.signature_date || null, // ✅ Depuis documents_chantier
         hasMarche: !!marche,
         estSigne: marche?.signature_statut === 'signe',
+        nomFichier: marche?.nom_fichier || null,
+        // Autres lots couverts par le même marché (même document)
+        autresLots: marche?.document_id
+          ? marches.filter(m => m.document_id === marche.document_id && m.lot_id !== lot.id)
+              .map(m => nomLot(m.lot_id)).filter(Boolean)
+          : [],
       };
     });
   }, [lots, marches, sousTraitants]);
+
+  // Marchés déjà envoyés sur ce chantier (un par document), pour rattacher un lot oublié
+  const marchesExistants = useMemo(() => {
+    const parDoc = new Map();
+    for (const m of marches) {
+      if (!m.document_id) continue;
+      if (!parDoc.has(m.document_id)) parDoc.set(m.document_id, { ...m, lotsCouverts: [] });
+      parDoc.get(m.document_id).lotsCouverts.push(m.lot_id);
+    }
+    return [...parDoc.values()]
+      .map(m => {
+        const st = sousTraitants.find(s => s.id === m.soustraitant_id);
+        const doc = documentsMarches.find(d => d.id === m.document_id);
+        return {
+          ...m,
+          artisanNom: st ? (st.nomsocieteST || `${st.PrenomST || ''} ${st.nomST || ''}`.trim()) : 'Artisan inconnu',
+          nomFichier: doc?.nom_fichier || 'Marché',
+          nomsLots: m.lotsCouverts.map(nomLot).filter(Boolean),
+        };
+      })
+      .sort((a, b) => (b.date_envoi || '').localeCompare(a.date_envoi || ''));
+  }, [marches, documentsMarches, sousTraitants]);
+
+  // Rattache un lot oublié à un marché déjà envoyé (même document, même artisan, mêmes dates)
+  const rattacher = async (marcheSource) => {
+    if (!ajoutPour || rattachement) return;
+    setRattachement(true);
+    try {
+      const { error } = await supabase.from('marches_travaux').insert({
+        chantier_id: chantierId,
+        lot_id: ajoutPour.lotId,
+        soustraitant_id: marcheSource.soustraitant_id,
+        document_id: marcheSource.document_id,
+        date_envoi: marcheSource.date_envoi,
+        ...(marcheSource.date_signature ? { date_signature: marcheSource.date_signature } : {}),
+      });
+      if (error) throw error;
+      if (lotsRetires.includes(String(ajoutPour.lotId))) {
+        await updateChantier(chantierId, { lots_marches_retires: lotsRetires.filter(id => id !== String(ajoutPour.lotId)) })
+          .catch(err => console.error('❌ Remise du lot dans les marchés :', err));
+      }
+      toast({ title: 'Marché ajouté ✅', description: `${ajoutPour.lotNom} rattaché au marché de ${marcheSource.artisanNom}` });
+      setAjoutPour(null);
+      fetchMarches(true);
+    } catch (error) {
+      console.error('❌ Rattachement marché :', error);
+      toast({ title: 'Erreur', description: "Impossible d'ajouter le marché à ce lot", variant: 'destructive' });
+    } finally {
+      setRattachement(false);
+    }
+  };
 
   // Une ligne retirée reste visible si un marché a été envoyé pour son lot
   const { tableData, lignesRetirees } = useMemo(() => {
@@ -287,7 +358,7 @@ export function MarchesTravaux({ chantierId }) {
                     <th className="text-left p-3 font-medium text-sm">Date envoi</th>
                     <th className="text-left p-3 font-medium text-sm">Date signature</th>
                     <th className="text-left p-3 font-medium text-sm">Statut</th>
-                    <th className="p-3 w-12"><span className="sr-only">Retirer</span></th>
+                    <th className="p-3"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -299,7 +370,14 @@ export function MarchesTravaux({ chantierId }) {
                       {/* Artisan */}
                       <td className="p-3">
                         {row.artisanNom ? (
-                          <span className="text-sm">{row.artisanNom}</span>
+                          <div>
+                            <span className="text-sm">{row.artisanNom}</span>
+                            {row.autresLots.length > 0 && (
+                              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1" title={row.nomFichier || undefined}>
+                                <Link2 className="h-3 w-3 shrink-0" /> Marché commun avec : {row.autresLots.join(', ')}
+                              </p>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-sm text-muted-foreground italic">-</span>
                         )}
@@ -346,8 +424,15 @@ export function MarchesTravaux({ chantierId }) {
                         )}
                       </td>
 
-                      {/* Retirer le lot (seulement sans marché) */}
-                      <td className="p-3 text-right">
+                      {/* Ajouter un marché oublié / retirer le lot (seulement sans marché) */}
+                      <td className="p-3 text-right whitespace-nowrap">
+                        {!row.hasMarche && (
+                          <Button variant="outline" size="sm" className="h-8 mr-1"
+                            title="Ajouter le marché de ce lot (oublié à l'envoi ou reçu signé)"
+                            onClick={() => setAjoutPour(row)}>
+                            <Plus className="h-3.5 w-3.5 sm:mr-1" /><span className="hidden sm:inline">Ajouter le marché</span>
+                          </Button>
+                        )}
                         {!row.hasMarche && (
                           <Button variant="ghost" size="icon" title="Retirer ce lot (pas à faire sur ce chantier)"
                             onClick={() => retirerLot(row)}
@@ -387,6 +472,64 @@ export function MarchesTravaux({ chantierId }) {
         </CardContent>
       </Card>
 
+      {/* Ajouter le marché d'un lot oublié */}
+      <Dialog open={!!ajoutPour} onOpenChange={(open) => { if (!open && !rattachement) setAjoutPour(null); }}>
+        <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Ajouter le marché · {ajoutPour?.lotNom}</DialogTitle>
+            <DialogDescription>
+              Rattachez ce lot à un marché déjà envoyé, ou déposez le marché reçu.
+            </DialogDescription>
+          </DialogHeader>
+
+          {marchesExistants.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Marchés déjà envoyés sur ce chantier</p>
+              <ul className="rounded-md border divide-y">
+                {marchesExistants.map(m => (
+                  <li key={m.document_id} className="flex items-start gap-3 p-3">
+                    <FileText className="h-4 w-4 mt-0.5 shrink-0 text-orange-600" />
+                    <div className="flex-1 min-w-0 text-sm">
+                      <p className="font-medium">{m.artisanNom}</p>
+                      <p className="text-xs text-muted-foreground truncate" title={m.nomFichier}>{m.nomFichier}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Lots : {m.nomsLots.join(', ') || '-'}
+                        {m.date_envoi && <> · envoyé le {format(new Date(m.date_envoi), 'dd/MM/yyyy', { locale: fr })}</>}
+                        {m.signature_statut === 'signe' && <span className="text-green-700"> · ✓ signé</span>}
+                      </p>
+                    </div>
+                    <Button size="sm" className="h-8 shrink-0" disabled={rattachement} onClick={() => rattacher(m)}>
+                      <Link2 className="mr-1 h-3.5 w-3.5" /> Rattacher
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Aucun marché envoyé sur ce chantier pour le moment.</p>
+          )}
+
+          <div className="pt-3 border-t">
+            <Button variant="outline" className="w-full" disabled={rattachement}
+              onClick={() => { setUploadPour(ajoutPour); setAjoutPour(null); }}>
+              <Upload className="mr-2 h-4 w-4" /> Déposer un nouveau marché pour ce lot
+            </Button>
+            <p className="text-xs text-muted-foreground mt-1.5">
+              Pour un marché reçu signé, choisissez « Oui, scan signé » : aucun mail ne sera envoyé.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <DocumentUploadModal
+        isOpen={!!uploadPour}
+        onClose={() => setUploadPour(null)}
+        chantierId={chantierId}
+        onSuccess={() => fetchMarches(true)}
+        initialType="marche_travaux"
+        initialLotIds={uploadPour ? [uploadPour.lotId] : null}
+      />
+
       {/* Info */}
       <Card className="bg-blue-50 border-blue-200">
         <CardContent className="pt-6">
@@ -396,9 +539,10 @@ export function MarchesTravaux({ chantierId }) {
               <p className="font-medium mb-1">💡 Comment ça fonctionne ?</p>
               <ul className="space-y-1 text-blue-800">
                 <li>• Ajoutez un document de type "Marché de travaux" dans l'onglet Documents</li>
-                <li>• Sélectionnez le lot et l'artisan concerné</li>
+                <li>• Sélectionnez le ou les lots couverts par le marché et l'artisan concerné</li>
                 <li>• Le marché apparaîtra automatiquement dans ce tableau avec la date d'envoi</li>
                 <li>• Quand l'artisan signera le document, la date de signature sera remplie</li>
+                <li>• Un lot oublié à l'envoi : « Ajouter le marché » le rattache à un marché déjà envoyé, ou permet de déposer le marché reçu</li>
                 <li>• Un lot pas à faire sur ce chantier se retire avec la poubelle : il revient tout seul si un marché est envoyé pour ce lot</li>
               </ul>
             </div>

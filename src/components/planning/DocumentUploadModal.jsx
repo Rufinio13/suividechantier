@@ -65,7 +65,8 @@ const aujourdhui = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, initialFiles = null }) {
+// initialType / initialLotIds : ouverture pré-remplie (ex. « Ajouter un marché » depuis l'onglet Marchés)
+export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, initialFiles = null, initialType = null, initialLotIds = null }) {
   const { toast } = useToast();
   const { user } = useAuth();
   const { taches = [], sousTraitants = [], lots = [], chantiers = [], updateChantier } = useChantier();
@@ -77,7 +78,8 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
   const fileInputRef = useRef(null);
   const [typeDocument, setTypeDocument] = useState('autre');
   const [typePlan, setTypePlan] = useState('');
-  const [lotId, setLotId] = useState('');
+  // Un marché peut couvrir plusieurs lots
+  const [lotIds, setLotIds] = useState([]);
   const [partageType, setPartageType] = useState('tous');
   const [artisanId, setArtisanId] = useState('');
   const [necessiteSignature, setNecessiteSignature] = useState(false);
@@ -99,19 +101,30 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
     return sousTraitants.filter(st => artisanIds.includes(st.id));
   }, [taches, sousTraitants, chantierId]);
 
+  // Artisans rattachés à au moins un des lots choisis (ceux qui les couvrent tous en premier)
   const artisansParLot = useMemo(() => {
-    if (!lotId) return [];
-    const lotObj = sortedLots.find(l => l.id === lotId);
-    if (!lotObj) return [];
-    const lotName = lotObj.lot;
-    return sousTraitants.filter(st => Array.isArray(st.assigned_lots) && st.assigned_lots.includes(lotName))
-      .map(st => ({
-        id: st.id,
-        nom: st.nomsocieteST || `${st.PrenomST || ''} ${st.nomST || ''}`.trim() || 'Artisan',
-        aJour: getConformite(st.id).ok,
-      }))
-      .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
-  }, [lotId, sousTraitants, sortedLots, getConformite]);
+    if (lotIds.length === 0) return [];
+    const nomsLots = sortedLots.filter(l => lotIds.includes(l.id)).map(l => l.lot);
+    return sousTraitants
+      .map(st => {
+        const lotsArtisan = Array.isArray(st.assigned_lots) ? st.assigned_lots : [];
+        const couverts = nomsLots.filter(n => lotsArtisan.includes(n)).length;
+        return {
+          id: st.id,
+          nom: st.nomsocieteST || `${st.PrenomST || ''} ${st.nomST || ''}`.trim() || 'Artisan',
+          aJour: getConformite(st.id).ok,
+          couverts,
+          tous: couverts === nomsLots.length,
+        };
+      })
+      .filter(st => st.couverts > 0)
+      .sort((a, b) => (b.tous - a.tous) || (a.nom || '').localeCompare(b.nom || ''));
+  }, [lotIds, sousTraitants, sortedLots, getConformite]);
+
+  const basculerLot = (id) => {
+    setLotIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    setArtisanId('');
+  };
 
   // Décennale / URSSAF de l'artisan destinataire du marché
   const conformiteMarche = typeDocument === 'marche_travaux' && artisanId ? getConformite(artisanId) : null;
@@ -135,6 +148,14 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
     });
   };
 
+  // Ouverture pré-remplie (type + lots)
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialType) setTypeDocument(initialType);
+    if (initialLotIds?.length) setLotIds(initialLotIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   // Fichiers glissés sur l'onglet Documents avant l'ouverture de la fenêtre
   useEffect(() => {
     if (isOpen && initialFiles?.length) ajouterFichiers(initialFiles);
@@ -157,7 +178,7 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
   };
 
   const reinitialiser = () => {
-    setFiles([]); setTypeDocument('autre'); setTypePlan(''); setLotId(''); setPartageType('tous');
+    setFiles([]); setTypeDocument('autre'); setTypePlan(''); setLotIds([]); setPartageType('tous');
     setArtisanId(''); setNecessiteSignature(false); setProgression(null); setIsDragging(false);
     setDejaSigne(false); setDateSignature(aujourdhui());
   };
@@ -169,7 +190,7 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
   };
 
   const handleTypeDocumentChange = (newType) => {
-    setTypeDocument(newType); setTypePlan(''); setLotId(''); setArtisanId(''); setPartageType('tous'); setNecessiteSignature(false);
+    setTypeDocument(newType); setTypePlan(''); setLotIds([]); setArtisanId(''); setPartageType('tous'); setNecessiteSignature(false);
     setDejaSigne(false); setDateSignature(aujourdhui());
   };
 
@@ -197,7 +218,7 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
       chantier_id: chantierId, nom_fichier: file.name, url_fichier: urlData.publicUrl,
       storage_path: filePath, type_fichier: fileExt, taille_fichier: file.size,
       type_document: typeDocument, type_plan: typeDocument === 'plan' ? typePlan : null,
-      lot_id: typeDocument === 'marche_travaux' ? lotId : null,
+      lot_id: typeDocument === 'marche_travaux' ? lotIds[0] : null,
       partage_type: typeDocument === 'marche_travaux' ? 'specifique' : partageType,
       artisan_id: typeDocument === 'marche_travaux' ? artisanId : (partageType === 'specifique' ? artisanId : null),
       uploaded_by: user.id,
@@ -223,16 +244,20 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
     }
 
     if (typeDocument === 'marche_travaux' && insertedDoc) {
-      await supabase.from('marches_travaux').insert({
-        chantier_id: chantierId, lot_id: lotId, soustraitant_id: artisanId,
-        document_id: insertedDoc.id, date_envoi: new Date().toISOString(),
+      // Une ligne de marché par lot, toutes sur le même document
+      const dateEnvoi = new Date().toISOString();
+      const { error: marcheError } = await supabase.from('marches_travaux').insert(lotIds.map(id => ({
+        chantier_id: chantierId, lot_id: id, soustraitant_id: artisanId,
+        document_id: insertedDoc.id, date_envoi: dateEnvoi,
         ...(marcheDejaSigne ? { date_signature: dateSignatureISO } : {}),
-      });
+      })));
+      if (marcheError) console.error('❌ Lignes marchés :', marcheError);
 
-      // Lot retiré de l'onglet Marchés : il y revient dès qu'un marché est envoyé
+      // Lots retirés de l'onglet Marchés : ils y reviennent dès qu'un marché est envoyé
       const retires = (chantiers.find(c => c.id === chantierId)?.lots_marches_retires || []).map(String);
-      if (retires.includes(String(lotId))) {
-        await updateChantier(chantierId, { lots_marches_retires: retires.filter(id => id !== String(lotId)) })
+      const choisis = lotIds.map(String);
+      if (retires.some(id => choisis.includes(id))) {
+        await updateChantier(chantierId, { lots_marches_retires: retires.filter(id => !choisis.includes(id)) })
           .catch(err => console.error('❌ Remise du lot dans les marchés :', err));
       }
 
@@ -258,7 +283,7 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
     if (files.length === 0) { toast({ title: 'Erreur', description: 'Veuillez sélectionner au moins un fichier', variant: 'destructive' }); return; }
     if (typeDocument === 'plan' && !typePlan) { toast({ title: 'Erreur', description: 'Veuillez sélectionner le type de plan', variant: 'destructive' }); return; }
     if (typeDocument === 'marche_travaux') {
-      if (!lotId) { toast({ title: 'Erreur', description: 'Veuillez sélectionner un lot', variant: 'destructive' }); return; }
+      if (lotIds.length === 0) { toast({ title: 'Erreur', description: 'Veuillez sélectionner au moins un lot', variant: 'destructive' }); return; }
       if (!artisanId) { toast({ title: 'Erreur', description: 'Veuillez sélectionner un artisan', variant: 'destructive' }); return; }
       if (dejaSigne && (!dateSignature || dateSignature > aujourdhui())) {
         toast({ title: 'Erreur', description: 'Veuillez indiquer une date de signature valide (pas dans le futur)', variant: 'destructive' }); return;
@@ -400,27 +425,30 @@ export function DocumentUploadModal({ isOpen, onClose, chantierId, onSuccess, in
           {typeDocument === 'marche_travaux' && (
             <>
               <div className="p-3 bg-orange-50 border border-orange-200 rounded-md text-sm">
-                <p className="text-orange-800 font-medium">📋 Sélectionnez le lot et l'artisan concerné</p>
+                <p className="text-orange-800 font-medium">📋 Sélectionnez le ou les lots et l'artisan concerné</p>
               </div>
               <div>
-                <Label htmlFor="lot-marche">Lot concerné *</Label>
-                <select id="lot-marche" value={lotId} onChange={(e) => { setLotId(e.target.value); setArtisanId(''); }} required
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 mt-2">
-                  <option value="">Sélectionner un lot...</option>
-                  {sortedLots.map(lot => <option key={lot.id} value={lot.id}>{lot.lot}</option>)}
-                </select>
+                <Label>Lots concernés * {lotIds.length > 0 && <span className="font-normal text-muted-foreground">({lotIds.length} sélectionné{lotIds.length > 1 ? 's' : ''})</span>}</Label>
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-md border divide-y">
+                  {sortedLots.map(lot => (
+                    <label key={lot.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+                      <Checkbox checked={lotIds.includes(lot.id)} onCheckedChange={() => basculerLot(lot.id)} />
+                      {lot.lot}
+                    </label>
+                  ))}
+                </div>
               </div>
-              {lotId && (
+              {lotIds.length > 0 && (
                 <div>
                   <Label htmlFor="artisan-marche">Artisan *</Label>
                   <select id="artisan-marche" value={artisanId} onChange={(e) => setArtisanId(e.target.value)} required disabled={artisansParLot.length === 0}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-2">
                     <option value="">{artisansParLot.length === 0 ? 'Aucun artisan disponible' : 'Sélectionner un artisan...'}</option>
-                    {artisansParLot.map(st => <option key={st.id} value={st.id}>{st.nom}{st.aJour ? '' : ' ⚠️ non à jour'}</option>)}
+                    {artisansParLot.map(st => <option key={st.id} value={st.id}>{st.nom}{lotIds.length > 1 && !st.tous ? ` (${st.couverts}/${lotIds.length} lots)` : ''}{st.aJour ? '' : ' ⚠️ non à jour'}</option>)}
                   </select>
                 </div>
               )}
-              {lotId && artisanId && (
+              {lotIds.length > 0 && artisanId && (
                 <div className="p-3 border rounded-md space-y-3">
                   <p className="text-sm font-medium">Ce marché est-il déjà signé par l'artisan ?</p>
                   <div className="flex gap-2">
