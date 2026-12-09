@@ -32,6 +32,14 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
 
   const chantier = useMemo(() => chantiers.find(c => c.id === chantierId), [chantiers, chantierId]);
 
+  // Rouge si date prévisionnelle dépassée ET pas encore commandée
+  const isCommandeEnRetard = (commande) => {
+    if (commande.date_commande_reelle) return false;
+    if (!commande.date_commande_previsionnelle) return false;
+    const datePrevisionnelle = parseISO(commande.date_commande_previsionnelle);
+    return isBefore(datePrevisionnelle, startOfDay(new Date()));
+  };
+
   // Filtrer les commandes du chantier
   const commandesChantier = useMemo(() => {
     let filtered = commandes.filter(c => c.chantier_id === chantierId);
@@ -40,10 +48,19 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
       filtered = filtered.filter(c => !c.livraison_realisee);
     }
 
-    return filtered.sort((a, b) => {
-      const dateA = a.date_livraison_souhaitee ? new Date(a.date_livraison_souhaitee) : new Date();
-      const dateB = b.date_livraison_souhaitee ? new Date(b.date_livraison_souhaitee) : new Date();
-      return dateA - dateB;
+    // Tri : 1) commandes en retard en premier, 2) par date de commande prévisionnelle,
+    // 3) commandes sans date prévisionnelle à la fin
+    return [...filtered].sort((a, b) => {
+      const retardA = isCommandeEnRetard(a);
+      const retardB = isCommandeEnRetard(b);
+      if (retardA !== retardB) return retardA ? -1 : 1;
+
+      const dateA = a.date_commande_previsionnelle;
+      const dateB = b.date_commande_previsionnelle;
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+      return parseISO(dateA) - parseISO(dateB);
     });
   }, [commandes, chantierId, masquerLivrees]);
 
@@ -125,14 +142,6 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
       console.error('Erreur lors de l\'application du template:', error);
       alert('Erreur lors de l\'application du template');
     }
-  };
-
-  // Rouge si date prévisionnelle dépassée ET pas encore commandée
-  const isCommandeEnRetard = (commande) => {
-    if (commande.date_commande_reelle) return false;
-    if (!commande.date_commande_previsionnelle) return false;
-    const datePrevisionnelle = parseISO(commande.date_commande_previsionnelle);
-    return isBefore(datePrevisionnelle, startOfDay(new Date()));
   };
 
   if (loading && !isEmbedded) {
