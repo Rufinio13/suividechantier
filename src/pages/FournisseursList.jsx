@@ -5,10 +5,16 @@ import { useFournisseur } from "@/context/FournisseurContext.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Search, Box, Edit, Trash2 } from "lucide-react";
+import { Plus, Search, Box, LayoutGrid, Table as TableIcon } from "lucide-react";
 import { FournisseurForm } from "@/components/FournisseurForm.jsx";
 import { FournisseurCard } from "@/components/FournisseurCard.jsx";
+import { FournisseursTable } from "@/components/FournisseursTable.jsx";
 import { useToast } from "@/components/ui/use-toast";
+
+const CLE_VUE = "fournisseurs.vue";
+const lireVue = () => {
+  try { return localStorage.getItem(CLE_VUE) === "cartes" ? "cartes" : "tableau"; } catch { return "tableau"; }
+};
 
 export function FournisseursList() {
   const { fournisseurs = [], loading, deleteFournisseur } = useFournisseur();
@@ -17,6 +23,12 @@ export function FournisseursList() {
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingFournisseur, setEditingFournisseur] = useState(null);
+  const [vue, setVue] = useState(lireVue);
+
+  const changerVue = (v) => {
+    setVue(v);
+    try { localStorage.setItem(CLE_VUE, v); } catch { /* stockage indisponible */ }
+  };
 
   const handleOpenDialog = (fournisseur = null) => {
     setEditingFournisseur(fournisseur);
@@ -82,18 +94,35 @@ export function FournisseursList() {
       </div>
 
       {/* RECHERCHE */}
-      <div className="relative flex-1 max-w-md">
-        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Rechercher (nom, contact, email, lot...)"
-          className="pl-8"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher (nom, contact, email, lot...)"
+            className="pl-8"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+
+        <div className="inline-flex rounded-md border p-0.5 sm:ml-auto self-start">
+          <Button size="sm" variant={vue === "cartes" ? "secondary" : "ghost"} onClick={() => changerVue("cartes")}>
+            <LayoutGrid className="mr-1.5 h-4 w-4" /> Cartes
+          </Button>
+          <Button size="sm" variant={vue === "tableau" ? "secondary" : "ghost"} onClick={() => changerVue("tableau")}>
+            <TableIcon className="mr-1.5 h-4 w-4" /> Tableau
+          </Button>
+        </div>
       </div>
 
       {/* LISTE */}
-      {filteredFournisseurs.length > 0 ? (
+      {filteredFournisseurs.length > 0 && vue === "tableau" ? (
+        <FournisseursTable
+          lignes={filteredFournisseurs}
+          onModifier={handleOpenDialog}
+          onSupprimer={(f) => handleDelete(f.id)}
+        />
+      ) : filteredFournisseurs.length > 0 ? (
         <motion.div
           className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
           initial={{ opacity: 0 }}

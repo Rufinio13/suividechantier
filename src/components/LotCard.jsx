@@ -3,7 +3,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Edit, Trash2, Briefcase } from "lucide-react";
 
-export function LotCard({ lot, onEdit, onDelete }) {
+export function LotCard({ lot, onOpen, onEdit, onDelete }) {
   // Initiales à partir du nom du lot
   const getInitials = (name) => {
     if (!name) return "L";
@@ -16,7 +16,10 @@ export function LotCard({ lot, onEdit, onDelete }) {
   };
 
   return (
-    <Card className="shadow-sm hover:shadow-md transition border rounded-2xl overflow-hidden">
+    <Card
+      onClick={onOpen}
+      className={`shadow-sm hover:shadow-md transition border rounded-2xl overflow-hidden ${onOpen ? "cursor-pointer" : ""}`}
+    >
       <CardHeader className="flex justify-between items-center">
         <CardTitle className="flex-1 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -25,7 +28,7 @@ export function LotCard({ lot, onEdit, onDelete }) {
             </span>
             <span className="truncate">{lot.lot}</span>
           </div>
-          <div className="flex gap-1 flex-shrink-0">
+          <div className="flex gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
             <Button size="icon" variant="ghost" onClick={onEdit}>
               <Edit className="h-4 w-4" />
             </Button>

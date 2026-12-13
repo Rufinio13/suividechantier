@@ -14,12 +14,18 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
-import { Plus, Edit, Trash2, Wrench, Search, Filter, CheckCircle, Calendar, X, Archive, ArchiveRestore, Camera } from "lucide-react";
+import { Plus, Edit, Trash2, Wrench, Search, Filter, CheckCircle, Calendar, X, Archive, ArchiveRestore, Camera, LayoutGrid, Table as TableIcon } from "lucide-react";
+import { SAVTable, getEcheanceSAV, getStatutSAV, SEUIL_PROCHE_JOURS } from "@/components/SAVTable.jsx";
 import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
 import { StorageImage } from '@/components/StorageImage.jsx';
 import { openStorageFile } from '@/lib/storage';
 import { AjoutTache, LigneTache, parseTaches, formatDateHeure } from '@/components/taches/TachesInline.jsx';
+
+const CLE_VUE = "sav.vue";
+const lireVue = () => {
+  try { return localStorage.getItem(CLE_VUE) === "cartes" ? "cartes" : "tableau"; } catch { return "tableau"; }
+};
 
 // Texte des tâches pour le mail à l'artisan (les réponses ne sont jamais envoyées)
 const texteTaches = (lignes) => lignes.filter(d => d.texte?.trim()).map((d, i) => `${i + 1}. ${d.texte}`).join('\n');
@@ -250,6 +256,13 @@ export function SAVList() {
   const [editingSAV, setEditingSAV] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatut, setFilterStatut] = useState("ouvert");
+  const [vue, setVue] = useState(lireVue);
+  const [savOuvertId, setSavOuvertId] = useState(null);
+
+  const changerVue = (v) => {
+    setVue(v);
+    try { localStorage.setItem(CLE_VUE, v); } catch { /* stockage indisponible */ }
+  };
 
   const handleOpenModal = (savItem = null) => { setEditingSAV(savItem); setIsModalOpen(true); };
   const handleCloseModal = () => { setEditingSAV(null); setIsModalOpen(false); };
@@ -337,7 +350,11 @@ export function SAVList() {
     return true;
   };
 
-  const handleDeleteSAV = async (id) => { if (window.confirm("Supprimer cette demande SAV ?")) await deleteSAV(id); };
+  const handleDeleteSAV = async (id) => {
+    if (!window.confirm("Supprimer cette demande SAV ?")) return false;
+    await deleteSAV(id);
+    return true;
+  };
   const handleToggleConstructeurValide = async (savItem, checked) => await updateSAV(savItem.id, { constructeur_valide: checked, constructeur_valide_date: checked ? new Date().toISOString() : null });
 
   const basculerArchive = async (sav) => {
@@ -365,10 +382,116 @@ export function SAVList() {
     })
     .sort((a, b) => {
       if (filterStatut === "archives") return new Date(b.archive_le || 0) - new Date(a.archive_le || 0);
+      // Retards en premier (date prévisionnelle dépassée, SAV non validé)
+      const retardA = getEcheanceSAV(a).niveau === "retard";
+      const retardB = getEcheanceSAV(b).niveau === "retard";
+      if (retardA !== retardB) return retardA ? -1 : 1;
       if (!a.datePrevisionnelle && !b.datePrevisionnelle) return new Date(b.dateOuverture) - new Date(a.dateOuverture);
       if (!a.datePrevisionnelle) return 1; if (!b.datePrevisionnelle) return -1;
       return new Date(a.datePrevisionnelle) - new Date(b.datePrevisionnelle);
     }), [demandesSAV, searchTerm, filterStatut]);
+
+  const compteurs = useMemo(() => {
+    const aujourdhui = new Date();
+    const niveaux = filteredSAV.map(sav => getEcheanceSAV(sav, aujourdhui).niveau);
+    return {
+      retard: niveaux.filter(n => n === "retard").length,
+      proche: niveaux.filter(n => n === "proche").length,
+    };
+  }, [filteredSAV]);
+
+  // SAV affiché dans la fenêtre de détail (relu à chaque mise à jour)
+  const savOuvert = useMemo(
+    () => (demandesSAV || []).find(s => s.id === savOuvertId) || null,
+    [demandesSAV, savOuvertId]
+  );
+
+  const infosSAV = (sav) => {
+    const descriptions = parseTaches(sav.description);
+    const nbCoches = descriptions.filter(d => d.checked).length;
+    const nbTotal = descriptions.length;
+    return { descriptions, nbCoches, nbTotal, toutCoche: nbTotal > 0 && nbCoches === nbTotal, archive: !!sav.archive };
+  };
+
+  // Boutons Modifier / Archiver / Supprimer (carte et fenêtre de détail)
+  const boutonsActions = (sav, { fermer = false } = {}) => {
+    const archive = !!sav.archive;
+    return (
+      <>
+        {!archive && <Button variant="ghost" size="icon" onClick={() => { if (fermer) setSavOuvertId(null); handleOpenModal(sav); }} className="h-8 w-8" title="Modifier les informations"><Edit className="h-4 w-4" /></Button>}
+        {(archive || sav.constructeur_valide) && (
+          <Button variant="ghost" size="icon" onClick={() => basculerArchive(sav)} className="h-8 w-8" title={archive ? 'Restaurer' : 'Archiver'}>
+            {archive ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" onClick={async () => { if (await handleDeleteSAV(sav.id) && fermer) setSavOuvertId(null); }} className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" title="Supprimer"><Trash2 className="h-4 w-4" /></Button>
+      </>
+    );
+  };
+
+  // Contenu détaillé d'un SAV (carte et fenêtre de détail)
+  const contenuSAV = (sav) => {
+    const { descriptions, toutCoche, archive } = infosSAV(sav);
+    const couleurTexte = archive ? 'text-slate-600' : (toutCoche ? 'text-green-800' : 'text-blue-800');
+    return (
+      <>
+        <div>
+          <p className="font-semibold mb-2">Tâches :</p>
+          <ul className="space-y-1.5">
+            {descriptions.map((desc, index) => (
+              <LigneTache
+                key={desc.id || index}
+                idCase={`desc-${sav.id}-${index}`}
+                ligne={desc}
+                index={index}
+                lectureSeule={archive}
+                couleurTexte={couleurTexte}
+                auteur={auteur}
+                onModifier={(transformer) => modifierLignesSAV(sav.id, transformer)}
+                onAddReponse={(texte) => addReponseSAV(sav.id, desc.id, index, texte)}
+                onDeleteReponse={(reponseId) => deleteReponseSAV(sav.id, reponseId)}
+                onErreur={erreur}
+              />
+            ))}
+          </ul>
+          {!archive && (
+            <AjoutTache
+              onAjouter={(texte) => ajouterTache(sav, texte)}
+              placeholder={sav.soustraitant_id ? "Nouvelle tâche… (l'artisan sera prévenu)" : 'Nouvelle tâche…'}
+            />
+          )}
+        </div>
+        <PhotosSAV sav={sav} lectureSeule={archive} />
+        {sav.soustraitant_id && <p className="text-orange-700 font-medium">👷 <strong>Artisan:</strong> {getArtisanNom(sav.soustraitant_id)}</p>}
+        {sav.datePrevisionnelle && <p><strong>Date prévisionnelle:</strong> {formatDate(sav.datePrevisionnelle)}</p>}
+        {sav.artisan_date_intervention && <p className="flex items-center gap-2 text-blue-700"><Calendar className="h-4 w-4" /><strong>Intervention prévue (artisan):</strong> {formatDate(sav.artisan_date_intervention)}</p>}
+        {sav.artisan_termine && (
+          <div className="p-2 bg-yellow-100 border border-yellow-300 rounded-md">
+            <p className="flex items-center gap-2 text-yellow-800 font-semibold text-xs"><CheckCircle className="h-4 w-4" />Intervention terminée par l'artisan le {formatDateTime(sav.artisan_termine_date)}</p>
+            {sav.artisan_commentaire && <p className="text-xs text-slate-700 mt-1 whitespace-pre-wrap"><strong>Commentaire:</strong> {sav.artisan_commentaire}</p>}
+          </div>
+        )}
+        {sav.artisan_photos?.length > 0 && (
+          <div>
+            <p className="text-xs font-medium mb-1">📸 Photos intervention :</p>
+            <div className="flex gap-2 flex-wrap">{sav.artisan_photos.map((photo, i) => <StorageImage key={i} src={photo.url} alt={`SAV ${i + 1}`} className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80" onClick={() => openStorageFile(photo.url)} />)}</div>
+          </div>
+        )}
+        <div className="flex items-center space-x-2 pt-2 border-t">
+          <Checkbox id={`valide-${sav.id}`} checked={sav.constructeur_valide} disabled={archive} onCheckedChange={(checked) => handleToggleConstructeurValide(sav, checked)} />
+          <Label htmlFor={`valide-${sav.id}`} className={`${sav.constructeur_valide ? 'text-green-600' : 'text-orange-600'} font-semibold cursor-pointer`}>
+            {sav.constructeur_valide ? '✅ SAV Validé' : '⏳ Valider le SAV'}
+          </Label>
+        </div>
+        {sav.constructeur_valide && sav.constructeur_valide_date && <p className="text-xs text-green-600">Validé le {formatDateTime(sav.constructeur_valide_date)}</p>}
+        {archive && sav.archive_le && (
+          <p className="text-xs text-slate-500 italic">
+            Archivé {sav.archive_par ? `par ${sav.archive_par} ` : ''}le {formatDateHeure(sav.archive_le)}
+          </p>
+        )}
+      </>
+    );
+  };
 
   if (loading) return <div className="flex justify-center items-center h-64">Chargement des demandes SAV...</div>;
 
@@ -397,18 +520,40 @@ export function SAVList() {
             </SelectContent>
           </Select>
         </div>
+        <div className="inline-flex rounded-md border p-0.5 self-start">
+          <Button size="sm" variant={vue === "cartes" ? "secondary" : "ghost"} onClick={() => changerVue("cartes")}>
+            <LayoutGrid className="mr-1.5 h-4 w-4" /> Cartes
+          </Button>
+          <Button size="sm" variant={vue === "tableau" ? "secondary" : "ghost"} onClick={() => changerVue("tableau")}>
+            <TableIcon className="mr-1.5 h-4 w-4" /> Tableau
+          </Button>
+        </div>
       </div>
+      {/* COMPTEUR */}
+      {filteredSAV.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {filteredSAV.length} SAV
+          {compteurs.retard > 0 && <> · <span className="text-red-600 font-medium">{compteurs.retard} en retard</span></>}
+          {compteurs.proche > 0 && <> · <span className="text-orange-600 font-medium">{compteurs.proche} à moins de {SEUIL_PROCHE_JOURS} jours</span></>}
+        </p>
+      )}
+
+      {filteredSAV.length > 0 && vue === "tableau" ? (
+        <SAVTable
+          lignes={filteredSAV}
+          getArtisanNom={getArtisanNom}
+          onOuvrir={(sav) => setSavOuvertId(sav.id)}
+          onModifier={handleOpenModal}
+          onArchiver={basculerArchive}
+          onSupprimer={handleDeleteSAV}
+        />
+      ) : (
       <div className="space-y-4">
         {filteredSAV.length > 0 ? filteredSAV.map((sav) => {
-          const descriptions = parseTaches(sav.description);
-          const nbCoches = descriptions.filter(d => d.checked).length;
-          const nbTotal = descriptions.length;
-          const toutCoche = nbTotal > 0 && nbCoches === nbTotal;
-          const archive = !!sav.archive;
+          const { nbCoches, nbTotal, toutCoche, archive } = infosSAV(sav);
           const couleurCarte = archive
             ? 'bg-slate-50 border-slate-300'
             : (sav.constructeur_valide || toutCoche ? 'bg-gradient-to-r from-green-50 to-green-100 border-green-300' : 'bg-gradient-to-r from-blue-50 to-blue-100 border-blue-300');
-          const couleurTexte = archive ? 'text-slate-600' : (toutCoche ? 'text-green-800' : 'text-blue-800');
           return (
             <motion.div key={sav.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} layout>
               <Card className={`hover:shadow-md transition-shadow border-2 ${couleurCarte}`}>
@@ -419,70 +564,11 @@ export function SAVList() {
                   </div>
                   <div className="flex items-center gap-1">
                     {nbTotal > 0 && <span className="text-xs text-slate-600 bg-white/50 px-2 py-1 rounded">{nbCoches}/{nbTotal} cochés</span>}
-                    {!archive && <Button variant="ghost" size="icon" onClick={() => handleOpenModal(sav)} className="h-8 w-8" title="Modifier les informations"><Edit className="h-4 w-4" /></Button>}
-                    {(archive || sav.constructeur_valide) && (
-                      <Button variant="ghost" size="icon" onClick={() => basculerArchive(sav)} className="h-8 w-8" title={archive ? 'Restaurer' : 'Archiver'}>
-                        {archive ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="icon" onClick={() => handleDeleteSAV(sav.id)} className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" title="Supprimer"><Trash2 className="h-4 w-4" /></Button>
+                    {boutonsActions(sav)}
                   </div>
                 </CardHeader>
                 <CardContent className="text-sm space-y-3">
-                  <div>
-                    <p className="font-semibold mb-2">Tâches :</p>
-                    <ul className="space-y-1.5">
-                      {descriptions.map((desc, index) => (
-                        <LigneTache
-                          key={desc.id || index}
-                          idCase={`desc-${sav.id}-${index}`}
-                          ligne={desc}
-                          index={index}
-                          lectureSeule={archive}
-                          couleurTexte={couleurTexte}
-                          auteur={auteur}
-                          onModifier={(transformer) => modifierLignesSAV(sav.id, transformer)}
-                          onAddReponse={(texte) => addReponseSAV(sav.id, desc.id, index, texte)}
-                          onDeleteReponse={(reponseId) => deleteReponseSAV(sav.id, reponseId)}
-                          onErreur={erreur}
-                        />
-                      ))}
-                    </ul>
-                    {!archive && (
-                      <AjoutTache
-                        onAjouter={(texte) => ajouterTache(sav, texte)}
-                        placeholder={sav.soustraitant_id ? "Nouvelle tâche… (l'artisan sera prévenu)" : 'Nouvelle tâche…'}
-                      />
-                    )}
-                  </div>
-                  <PhotosSAV sav={sav} lectureSeule={archive} />
-                  {sav.soustraitant_id && <p className="text-orange-700 font-medium">👷 <strong>Artisan:</strong> {getArtisanNom(sav.soustraitant_id)}</p>}
-                  {sav.datePrevisionnelle && <p><strong>Date prévisionnelle:</strong> {formatDate(sav.datePrevisionnelle)}</p>}
-                  {sav.artisan_date_intervention && <p className="flex items-center gap-2 text-blue-700"><Calendar className="h-4 w-4" /><strong>Intervention prévue (artisan):</strong> {formatDate(sav.artisan_date_intervention)}</p>}
-                  {sav.artisan_termine && (
-                    <div className="p-2 bg-yellow-100 border border-yellow-300 rounded-md">
-                      <p className="flex items-center gap-2 text-yellow-800 font-semibold text-xs"><CheckCircle className="h-4 w-4" />Intervention terminée par l'artisan le {formatDateTime(sav.artisan_termine_date)}</p>
-                      {sav.artisan_commentaire && <p className="text-xs text-slate-700 mt-1 whitespace-pre-wrap"><strong>Commentaire:</strong> {sav.artisan_commentaire}</p>}
-                    </div>
-                  )}
-                  {sav.artisan_photos?.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium mb-1">📸 Photos intervention :</p>
-                      <div className="flex gap-2 flex-wrap">{sav.artisan_photos.map((photo, i) => <StorageImage key={i} src={photo.url} alt={`SAV ${i + 1}`} className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80" onClick={() => openStorageFile(photo.url)} />)}</div>
-                    </div>
-                  )}
-                  <div className="flex items-center space-x-2 pt-2 border-t">
-                    <Checkbox id={`valide-${sav.id}`} checked={sav.constructeur_valide} disabled={archive} onCheckedChange={(checked) => handleToggleConstructeurValide(sav, checked)} />
-                    <Label htmlFor={`valide-${sav.id}`} className={`${sav.constructeur_valide ? 'text-green-600' : 'text-orange-600'} font-semibold cursor-pointer`}>
-                      {sav.constructeur_valide ? '✅ SAV Validé' : '⏳ Valider le SAV'}
-                    </Label>
-                  </div>
-                  {sav.constructeur_valide && sav.constructeur_valide_date && <p className="text-xs text-green-600">Validé le {formatDateTime(sav.constructeur_valide_date)}</p>}
-                  {archive && sav.archive_le && (
-                    <p className="text-xs text-slate-500 italic">
-                      Archivé {sav.archive_par ? `par ${sav.archive_par} ` : ''}le {formatDateHeure(sav.archive_le)}
-                    </p>
-                  )}
+                  {contenuSAV(sav)}
                 </CardContent>
               </Card>
             </motion.div>
@@ -499,6 +585,51 @@ export function SAVList() {
           </div>
         )}
       </div>
+      )}
+
+      {/* DÉTAIL D'UN SAV (clic sur une ligne du tableau) */}
+      <Dialog open={!!savOuvert} onOpenChange={(o) => !o && setSavOuvertId(null)}>
+        <DialogContent className="sm:max-w-2xl p-0">
+          {savOuvert && (() => {
+            const { nbCoches, nbTotal } = infosSAV(savOuvert);
+            const statut = getStatutSAV(savOuvert);
+            const echeance = getEcheanceSAV(savOuvert);
+            return (
+              <>
+                <DialogHeader className="p-6 pb-3 border-b">
+                  <div className="flex items-start justify-between gap-3 pr-6">
+                    <div className="min-w-0">
+                      <DialogTitle className="text-xl">{savOuvert.nomClient}</DialogTitle>
+                      <DialogDescription className="mt-1">Ouvert le {formatDate(savOuvert.dateOuverture)}</DialogDescription>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statut.style}`}>{statut.libelle}</span>
+                        {echeance.niveau === "retard" && (
+                          <span className="inline-flex rounded-full border border-red-200 bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
+                            En retard de {echeance.jours} j
+                          </span>
+                        )}
+                        {echeance.niveau === "proche" && (
+                          <span className="inline-flex rounded-full border border-orange-200 bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800">
+                            {echeance.jours === 0 ? "Prévu aujourd'hui" : `Prévu dans ${echeance.jours} j`}
+                          </span>
+                        )}
+                        {nbTotal > 0 && <span className="text-xs text-muted-foreground">{nbCoches}/{nbTotal} tâches cochées</span>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {boutonsActions(savOuvert, { fermer: true })}
+                    </div>
+                  </div>
+                </DialogHeader>
+                <div className="p-6 pt-4 text-sm space-y-3 max-h-[70vh] overflow-y-auto">
+                  {contenuSAV(savOuvert)}
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
       {isModalOpen && <SAVFormModal isOpen={isModalOpen} onClose={handleCloseModal} savItem={editingSAV} onSubmit={handleSubmitSAV} />}
     </div>
   );
