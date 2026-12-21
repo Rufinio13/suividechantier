@@ -71,6 +71,35 @@ export function openStorageFile(urlOrPath, options) {
     });
 }
 
+/** Télécharge un fichier stocké (URL signée avec en-tête de téléchargement, ou blob). */
+export async function downloadStorageFile(urlOrPath, nomFichier = 'photo.jpg', options = {}) {
+  const ref = parseStorageRef(urlOrPath, options.bucket || null);
+  let href;
+  let blobUrl = null;
+  if (ref) {
+    const { data, error } = await supabase.storage
+      .from(ref.bucket)
+      .createSignedUrl(ref.path, 60, { download: nomFichier });
+    if (error) throw error;
+    href = data.signedUrl;
+  } else {
+    if (!isSafeUrl(urlOrPath)) throw new Error('URL invalide');
+    const blob = await fetch(urlOrPath).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.blob();
+    });
+    href = blobUrl = URL.createObjectURL(blob);
+  }
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = nomFichier;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+}
+
 /** Signe les URLs d'une liste de photos/plans ({ url, name } ou string) pour un email. */
 export async function signFilesForEmail(items = []) {
   return Promise.all(

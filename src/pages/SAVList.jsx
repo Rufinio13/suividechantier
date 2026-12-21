@@ -19,7 +19,7 @@ import { SAVTable, getEcheanceSAV, getStatutSAV, SEUIL_PROCHE_JOURS } from "@/co
 import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
 import { StorageImage } from '@/components/StorageImage.jsx';
-import { openStorageFile } from '@/lib/storage';
+import { PhotoLightbox } from '@/components/PhotoLightbox.jsx';
 import { AjoutTache, LigneTache, parseTaches, formatDateHeure } from '@/components/taches/TachesInline.jsx';
 
 const CLE_VUE = "sav.vue";
@@ -73,6 +73,7 @@ function PhotosSAV({ sav, lectureSeule }) {
   const { ajouterPhotosSAV, supprimerPhotoSAV } = useSAV();
   const { toast } = useToast();
   const [envoi, setEnvoi] = useState(false);
+  const [photoOuverte, setPhotoOuverte] = useState(null);
   const photos = Array.isArray(sav.photos) ? sav.photos : [];
 
   const ajouter = async (fichiers) => {
@@ -109,11 +110,11 @@ function PhotosSAV({ sav, lectureSeule }) {
       </div>
       {photos.length > 0 && (
         <div className="flex gap-2 flex-wrap">
-          {photos.map((photo) => (
+          {photos.map((photo, i) => (
             <div key={photo.url} className="relative group">
-              <StorageImage src={photo.url} alt={photo.name || 'Photo SAV'}
+              <StorageImage src={photo.url} alt={photo.name || 'Photo SAV'} title="Cliquer pour agrandir"
                 className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80"
-                onClick={() => openStorageFile(photo.url)} />
+                onClick={() => setPhotoOuverte(i)} />
               {!lectureSeule && (
                 <button type="button" onClick={() => supprimer(photo)} title="Supprimer la photo"
                   className="absolute -top-1.5 -right-1.5 bg-white rounded-full border shadow p-0.5 text-red-600 sm:opacity-0 sm:group-hover:opacity-100 transition">
@@ -124,6 +125,29 @@ function PhotosSAV({ sav, lectureSeule }) {
           ))}
         </div>
       )}
+      <PhotoLightbox photos={photos} index={photoOuverte} onIndexChange={setPhotoOuverte}
+        onClose={() => setPhotoOuverte(null)} titre={`Photo SAV – ${sav.nomClient || ''}`} prefixeNom="photo-sav" />
+    </div>
+  );
+}
+
+// Photos de l'intervention de l'artisan (lecture seule)
+function PhotosIntervention({ sav }) {
+  const [photoOuverte, setPhotoOuverte] = useState(null);
+  const photos = Array.isArray(sav.artisan_photos) ? sav.artisan_photos : [];
+  if (photos.length === 0) return null;
+  return (
+    <div>
+      <p className="text-xs font-medium mb-1">📸 Photos intervention :</p>
+      <div className="flex gap-2 flex-wrap">
+        {photos.map((photo, i) => (
+          <StorageImage key={i} src={photo.url || photo} alt={`SAV ${i + 1}`} title="Cliquer pour agrandir"
+            className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80"
+            onClick={() => setPhotoOuverte(i)} />
+        ))}
+      </div>
+      <PhotoLightbox photos={photos} index={photoOuverte} onIndexChange={setPhotoOuverte}
+        onClose={() => setPhotoOuverte(null)} titre={`Photo intervention – ${sav.nomClient || ''}`} prefixeNom="intervention-sav" />
     </div>
   );
 }
@@ -471,12 +495,7 @@ export function SAVList() {
             {sav.artisan_commentaire && <p className="text-xs text-slate-700 mt-1 whitespace-pre-wrap"><strong>Commentaire:</strong> {sav.artisan_commentaire}</p>}
           </div>
         )}
-        {sav.artisan_photos?.length > 0 && (
-          <div>
-            <p className="text-xs font-medium mb-1">📸 Photos intervention :</p>
-            <div className="flex gap-2 flex-wrap">{sav.artisan_photos.map((photo, i) => <StorageImage key={i} src={photo.url} alt={`SAV ${i + 1}`} className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80" onClick={() => openStorageFile(photo.url)} />)}</div>
-          </div>
-        )}
+        <PhotosIntervention sav={sav} />
         <div className="flex items-center space-x-2 pt-2 border-t">
           <Checkbox id={`valide-${sav.id}`} checked={sav.constructeur_valide} disabled={archive} onCheckedChange={(checked) => handleToggleConstructeurValide(sav, checked)} />
           <Label htmlFor={`valide-${sav.id}`} className={`${sav.constructeur_valide ? 'text-green-600' : 'text-orange-600'} font-semibold cursor-pointer`}>
