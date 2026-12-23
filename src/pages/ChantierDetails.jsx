@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext.jsx';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   ArrowLeft, Edit, Trash2, ListChecks, CheckSquare, FileText, 
-  User, Phone, Mail, MapPin, Package, FolderOpen, Briefcase, Camera
+  User, Phone, Mail, MapPin, Package, FolderOpen, Briefcase, Camera, ClipboardCheck, HardHat
 } from 'lucide-react';
 import { PhotosTab, usePhotosChantier, estPhotoNonVue } from '@/components/photos/PhotosTab';
 import { usePhotosVues } from '@/hooks/usePhotosVues';
@@ -19,6 +19,8 @@ import { CompteRendu } from '@/pages/CompteRendu.jsx';
 import { Commandes } from '@/pages/Commandes.jsx';
 import { DocumentsTab } from '@/components/planning/DocumentsTab';
 import { MarchesTravaux } from '@/components/planning/MarchesTravaux';
+import { AuditChantierTab } from '@/components/audit/AuditChantierTab.jsx';
+import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
 
 export function ChantierDetails() {
   const { id } = useParams();
@@ -35,7 +37,10 @@ export function ChantierDetails() {
   } = useChantier();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState("planning");
+  // ?onglet=audit&audit=<id> : ouvre directement un onglet (et un audit), ex. depuis la page Audit chantier
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get("onglet") || "planning");
+  const { getMembre } = useMembresAgence();
 
   // ✅ Notifications photos : point rouge tant que l'onglet Photos n'a pas été ouvert
   const { profile } = useAuth();
@@ -147,6 +152,11 @@ export function ChantierDetails() {
                   <Mail className="h-4 w-4 text-slate-400 shrink-0" />{chantier.client_mail}
                 </a>
               )}
+              {chantier.conducteur_id && getMembre(chantier.conducteur_id) && (
+                <span className="flex items-center gap-2" title="Conducteur de travaux">
+                  <HardHat className="h-4 w-4 text-slate-400" />{nomMembre(getMembre(chantier.conducteur_id))}
+                </span>
+              )}
               {[chantier.adresse, [chantier.codepostal, chantier.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') && (
                 <span className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-slate-400 shrink-0" />{[chantier.adresse, [chantier.codepostal, chantier.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
@@ -161,7 +171,7 @@ export function ChantierDetails() {
 
           {/* ONGLETS EN TUILES */}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-4 lg:grid-cols-7 gap-2 h-auto bg-transparent p-0">
+            <TabsList className="grid w-full grid-cols-4 lg:grid-cols-8 gap-2 h-auto bg-transparent p-0">
               {[
                 { value: "planning", label: "Planning", icon: ListChecks },
                 { value: "commandes", label: "Commandes", icon: Package },
@@ -169,6 +179,7 @@ export function ChantierDetails() {
                 { value: "marches", label: "Marchés", icon: Briefcase },
                 { value: "controle-qualite", label: "Contrôle qualité", court: "Qualité", icon: CheckSquare },
                 { value: "compte-rendu", label: "Compte rendu", court: "C. rendu", icon: FileText },
+                { value: "audit", label: "Audit", icon: ClipboardCheck },
                 { value: "photos", label: "Photos", icon: Camera, badge: nbPhotosNonVues },
               ].map(({ value, label, court, icon: Icon, badge }) => (
                 <TabsTrigger
@@ -219,6 +230,10 @@ export function ChantierDetails() {
 
             <TabsContent value="compte-rendu" className="mt-6">
               <CompteRendu isEmbedded embeddedChantierId={chantier.id} />
+            </TabsContent>
+
+            <TabsContent value="audit" className="mt-6">
+              <AuditChantierTab chantier={chantier} auditInitialId={searchParams.get("audit")} />
             </TabsContent>
 
             <TabsContent value="photos" className="mt-6">

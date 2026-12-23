@@ -83,7 +83,7 @@ export function Planning({ isEmbedded = false, embeddedChantierId = null }) {
 
   const FILTRES_COMMENTAIRES = [
     { value: 'tout', label: 'Tout', count: nbActives(commentairesJournal) + nbActives(commentairesBE) },
-    { value: 'journal', label: 'Journal', count: nbActives(commentairesJournal) },
+    { value: 'journal', label: 'Chantier', count: nbActives(commentairesJournal) },
     { value: 'bureau_etudes', label: "Bureau d'Études", count: nbActives(commentairesBE) },
   ];
 

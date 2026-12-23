@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
 import { useCommentaires, nouvelId } from '@/context/CommentairesContext.jsx';
-import { Plus, Edit2, Trash2, MessageSquare, Ruler, Check, CalendarDays, CheckCircle2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, MessageSquare, Ruler, Check, CalendarDays, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import { SaisieRapide, parseTaches, formatDateHeure } from '@/components/taches/TachesInline.jsx';
 import { TableauPointsBE } from '@/components/taches/PointsBE.jsx';
 import { estPourAujourdhui } from '@/lib/bureauEtudes';
@@ -25,7 +25,7 @@ const COULEURS = {
 // Libellés par catégorie de commentaire
 export const CATEGORIES_COMMENTAIRE = {
   journal: {
-    titre: 'Journal des Commentaires',
+    titre: 'Chantier',
     description: 'Suivez les discussions et notes importantes relatives à ce chantier.',
     placeholder: 'Nouveau commentaire : titre…',
     vide: 'Aucun commentaire pour ce chantier pour le moment.',
@@ -173,6 +173,11 @@ export function CommentaireCarte({ commentaire, filtreJour = false, masquerCoche
               onDoubleClick={() => setTitreEdite(commentaire.titre || '')}
               title="Double-clic pour modifier le titre"
             >
+              {commentaire.audit_id && (
+                <span className="inline-flex items-center gap-1 mr-2 align-middle text-[11px] font-medium px-1.5 py-0.5 rounded bg-white/70 text-slate-600 border" title="Actions issues d'un audit de chantier (onglet Audit)">
+                  <ClipboardCheck size={12} />Audit
+                </span>
+              )}
               {commentaire.titre}
             </h4>
           )}

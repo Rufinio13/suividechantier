@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CheckCircle, AlertCircle, HelpCircle, XCircle, CalendarPlus, Edit2 as EditIcon, Trash2, Save } from 'lucide-react';
+import { CheckCircle, AlertCircle, HelpCircle, XCircle, CalendarPlus, Edit2 as EditIcon, Trash2, Save, Camera } from 'lucide-react';
 import { PointControleFormModal } from '@/components/controle-qualite/PointControleFormModal';
 import { ImageUploadCQ } from '@/components/controle-qualite/ImageUploadCQ';
 import { useChantier } from '@/context/ChantierContext';
@@ -25,6 +25,8 @@ export function PointControleResultatItem({
     resultatData?.resultat === 'NC' || (resultatData?.resultat === 'C' && resultatData?.repriseValidee)
   );
   const [isPointFormModalOpen, setIsPointFormModalOpen] = useState(false);
+  // Zone photos libre : ajout de photos quel que soit le résultat (C, NC, SO ou non renseigné)
+  const [showPhotos, setShowPhotos] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
@@ -57,6 +59,16 @@ export function PointControleResultatItem({
   const handleChange = (field, value) => {
     const updatedData = { ...currentData, [field]: value };
     onResultatChange(point.id, updatedData.resultat, updatedData.explicationNC, updatedData.photos, updatedData.plans, updatedData.dateReprisePrevisionnelle, updatedData.repriseValidee, updatedData.soustraitant_id);
+  };
+
+  // Le détail NC (avec sa section « Photos NC ») est-il affiché pour ce point ?
+  const detailNCVisible = currentData.resultat === 'NC' || (currentData.resultat === 'C' && currentData.repriseValidee);
+  const nbPhotos = (currentData.photos || []).length;
+
+  // Bouton appareil photo : ouvre le détail NC s'il existe (mêmes photos), sinon la zone photos libre
+  const handleCameraClick = () => {
+    if (detailNCVisible) setIsExpanded((v) => !v);
+    else setShowPhotos((v) => !v);
   };
 
   const handleDeletePoint = (e) => {
@@ -110,6 +122,14 @@ export function PointControleResultatItem({
           {point.description && <p className="text-xs text-slate-500 mt-0.5">{point.description}</p>}
         </div>
         <div className="flex-shrink-0 flex items-center space-x-1.5">
+          <Button variant="outline" size="sm" onClick={handleCameraClick}
+            title={nbPhotos > 0 ? `${nbPhotos} photo(s) - afficher / ajouter` : 'Ajouter des photos'}
+            className={`relative px-2 ${nbPhotos > 0 ? 'text-blue-600 border-blue-300' : 'text-slate-500'} hover:bg-slate-100`}>
+            <Camera size={16} />
+            {nbPhotos > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] leading-4 text-center">{nbPhotos}</span>
+            )}
+          </Button>
           {resultatOptions.map(opt => (
             <Button key={opt.value} variant={currentData.resultat === opt.value ? 'default' : 'outline'} size="sm"
               onClick={() => handleResultatButtonClick(opt.value)}
@@ -121,6 +141,15 @@ export function PointControleResultatItem({
           ))}
         </div>
       </div>
+
+      <AnimatePresence>
+        {showPhotos && !detailNCVisible && (
+          <motion.div initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 'auto', marginTop: '0.75rem' }} exit={{ opacity: 0, height: 0, marginTop: 0 }} className="pt-3 border-t border-slate-200">
+            <ImageUploadCQ images={currentData.photos || []} onImagesChange={(v) => handleChange('photos', v)} chantierId={chantierId} />
+            <p className="text-[11px] text-slate-500 mt-2">Ces photos apparaissent aussi dans l'onglet Photos du chantier.</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {isExpanded && (currentData.resultat === 'NC' || (currentData.resultat === 'C' && currentData.repriseValidee)) && (

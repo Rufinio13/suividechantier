@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, Menu, X, LogOut, HardHat, Truck, Wrench, Users, ShieldCheck, ListChecks, Package, User, Ruler } from 'lucide-react';
+import { LayoutDashboard, Menu, X, LogOut, HardHat, Truck, Wrench, Users, User, Ruler, ClipboardCheck, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -33,9 +33,8 @@ export function Layout() {
     { name: 'Chantiers', href: '/chantiers', icon: HardHat },
     { name: 'Artisans', href: '/sous-traitants', icon: Users, alerte: nbArtisansNonConformes, alerteTitre: 'artisan(s) non à jour (décennale / URSSAF)' },
     { name: 'Fournisseurs', href: '/fournisseurs', icon: Truck },
-    { name: 'Référentiel CQ', href: '/referentiel-cq', icon: ShieldCheck },
-    { name: 'Référentiel Commande', href: '/referentiel-commande', icon: Package },
-    { name: 'Lots', href: '/lots', icon: ListChecks },
+    { name: 'Audit chantier', href: '/audits', icon: ClipboardCheck },
+    { name: 'Référentiel', href: '/referentiels', icon: BookOpen },
     { name: 'SAV', href: '/sav', icon: Wrench },
     { name: 'BE', href: '/bureau-etudes', icon: Ruler, alerte: nbPointsBEEnRetard, alerteTitre: 'point(s) BE en retard' },
     { name: 'Mon Compte', href: '/mon-compte', icon: User },

@@ -504,7 +504,7 @@ export function ChantierCommentaires({ isEmbedded = false, embeddedChantierId = 
             <div>
               <CardTitle className="text-xl flex items-center">
                 <MessageSquare className="mr-2 h-5 w-5 text-primary" /> 
-                Journal des Commentaires
+                Chantier
               </CardTitle>
               <CardDescription>
                 Suivez les discussions et notes importantes relatives à ce chantier.

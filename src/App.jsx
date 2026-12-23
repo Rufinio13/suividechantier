@@ -17,10 +17,9 @@ import { SousTraitantDetails } from '@/pages/SousTraitantDetails.jsx';
 import { FournisseursList } from '@/pages/FournisseursList.jsx';
 import { ControlQualite } from '@/pages/ControlQualite.jsx';
 import { CompteRendu } from '@/pages/CompteRendu.jsx';
-import { LotsList } from '@/pages/LotsList.jsx';
 import { SAVList } from '@/pages/SAVList.jsx';
-import { ReferentielControleQualite } from '@/pages/ReferentielControleQualite.jsx';
-import { ReferentielCommande } from '@/pages/ReferentielCommande.jsx';
+import { AuditsChantier } from '@/pages/AuditsChantier.jsx';
+import { Referentiels } from '@/pages/Referentiels.jsx';
 import { Commandes } from '@/pages/Commandes.jsx';
 import { AppProvider } from '@/context/AppProvider.jsx';
 import { ApercuArtisan } from '@/pages/ApercuArtisan.jsx';
@@ -105,9 +104,12 @@ function App() {
             <Route path="chantiers/:id/controle-qualite" element={<ControlQualite />} />
             <Route path="chantiers/:id/compte-rendu" element={<CompteRendu />} />
             <Route path="chantiers/:id/commandes" element={<Commandes />} />
-            <Route path="referentiel-cq" element={<ReferentielControleQualite />} />
-            <Route path="referentiel-commande" element={<ReferentielCommande />} />
-            <Route path="lots" element={<LotsList />} />
+            <Route path="referentiels" element={<Referentiels />} />
+            {/* Anciennes adresses : regroupées dans la page Référentiel */}
+            <Route path="referentiel-cq" element={<Navigate to="/referentiels?onglet=cq" replace />} />
+            <Route path="audits" element={<AuditsChantier />} />
+            <Route path="referentiel-commande" element={<Navigate to="/referentiels?onglet=commande" replace />} />
+            <Route path="lots" element={<Navigate to="/referentiels?onglet=lots" replace />} />
             <Route path="sous-traitants" element={<SousTraitantsList />} />
             <Route path="sous-traitants/:id" element={<SousTraitantDetails />} />
             <Route path="fournisseurs" element={<FournisseursList />} />

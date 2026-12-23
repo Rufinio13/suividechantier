@@ -57,7 +57,8 @@ export function CommentairesProvider({ children }) {
   }, [commentaires]);
 
   // ✅ AJOUTER UN COMMENTAIRE (AVEC wrapper)
-  const addCommentaire = async (chantierId, titre, texte, categorie = 'journal') => {
+  // extra : colonnes supplémentaires (ex. { audit_id } pour les actions d'un audit)
+  const addCommentaire = async (chantierId, titre, texte, categorie = 'journal', extra = {}) => {
     
       // Récupérer le nomsociete du chantier
       const { data: chantier, error: chantierError } = await supabase
@@ -87,6 +88,7 @@ export function CommentairesProvider({ children }) {
           date: new Date().toISOString(),
           // Colonne envoyée seulement hors journal : le journal marche même avant la migration SQL
           ...(categorie && categorie !== 'journal' ? { categorie } : {}),
+          ...extra,
         }])
         .select()
         .single();

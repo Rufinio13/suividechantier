@@ -8,11 +8,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/hooks/useAuth';
+import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
+import { POSTES } from '@/lib/postes';
+
+const SANS_CONDUCTEUR = 'aucun';
 
 export function ChantierForm({ chantier, onSuccess }) {
   const { addChantier, updateChantier } = useChantier();
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const { membres, getMembre } = useMembresAgence();
 
   const isEditing = !!chantier;
 
@@ -26,7 +31,8 @@ export function ChantierForm({ chantier, onSuccess }) {
     client_nom: chantier?.client_nom || '',
     client_prenom: chantier?.client_prenom || '',
     client_tel: chantier?.client_tel || '',
-    client_mail: chantier?.client_mail || ''
+    client_mail: chantier?.client_mail || '',
+    conducteur_id: chantier?.conducteur_id || ''
   });
 
   const handleChange = (e) => {
@@ -61,7 +67,8 @@ export function ChantierForm({ chantier, onSuccess }) {
           client_nom: formData.client_nom,
           client_prenom: formData.client_prenom,
           client_tel: formData.client_tel,
-          client_mail: formData.client_mail
+          client_mail: formData.client_mail,
+          conducteur_id: formData.conducteur_id || null
         };
         
         console.log("🔄 Mise à jour chantier:", chantier.id, updatePayload);
@@ -86,6 +93,7 @@ export function ChantierForm({ chantier, onSuccess }) {
           client_prenom: formData.client_prenom,
           client_tel: formData.client_tel,
           client_mail: formData.client_mail,
+          conducteur_id: formData.conducteur_id || null,
           nomsociete: profile.nomsociete
         };
         
@@ -205,7 +213,30 @@ export function ChantierForm({ chantier, onSuccess }) {
           />
         </div>
 
-        <div className="space-y-2 md:col-span-2">
+        <div className="space-y-2">
+          <Label htmlFor="conducteur_id">Conducteur de travaux</Label>
+          <Select
+            value={formData.conducteur_id || SANS_CONDUCTEUR}
+            onValueChange={(value) => handleSelectChange('conducteur_id', value === SANS_CONDUCTEUR ? '' : value)}
+          >
+            <SelectTrigger id="conducteur_id">
+              <SelectValue placeholder="Choisir le conducteur" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SANS_CONDUCTEUR}>Non renseigné</SelectItem>
+              {formData.conducteur_id && !membres.some((m) => m.id === formData.conducteur_id) && (
+                <SelectItem value={formData.conducteur_id}>{getMembre(formData.conducteur_id) ? `${nomMembre(getMembre(formData.conducteur_id))} (désactivé)` : 'Ancien membre'}</SelectItem>
+              )}
+              {membres.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {nomMembre(m)}{m.poste && m.poste !== 'conducteur_travaux' ? ` (${POSTES.find((p) => p.value === m.poste)?.label || m.poste})` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
           <Label htmlFor="statut">Statut</Label>
           <Select
             value={formData.statut}
