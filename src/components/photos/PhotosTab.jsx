@@ -19,6 +19,8 @@ import { StorageImage } from '@/components/StorageImage.jsx';
 import { openStorageFile } from '@/lib/storage';
 import { useAuth } from '@/hooks/useAuth';
 import { telechargerPhoto, messageErreurEnregistrement } from '@/lib/enregistrerPhotos';
+import { useAuditsChantier } from '@/hooks/useAuditsChantier';
+import { formatDateAudit } from '@/components/audit/auditUtils';
 
 export const GENERAL = '__general__';
 
@@ -27,6 +29,7 @@ const ORIGINES = {
   reprise_nc: { label: 'Reprise NC', className: 'bg-green-100 text-green-800' },
   controle_qualite: { label: 'Contrôle qualité', className: 'bg-amber-100 text-amber-800' },
   compte_rendu: { label: 'Compte rendu', className: 'bg-purple-100 text-purple-800' },
+  audit: { label: 'Audit', className: 'bg-teal-100 text-teal-800' },
   ajout_artisan: { label: 'Photo artisan', className: 'bg-orange-100 text-orange-800' },
 };
 
@@ -69,6 +72,8 @@ export function usePhotosChantier(chantierId, photosLibres = []) {
   const { taches = [], lots = [], sousTraitants = [] } = useChantier();
   const { controles = [], modelesCQ = [] } = useReferentielCQ();
   const { getComptesRendusByChantier } = useCompteRendu();
+  // Audits du chantier (réservés à l'agence : un artisan n'en reçoit aucun)
+  const { audits, majAudit } = useAuditsChantier(chantierId);
 
   const tachesChantier = useMemo(
     () => taches.filter((t) => t.chantierid === chantierId),
@@ -215,7 +220,37 @@ export function usePhotosChantier(chantierId, photosLibres = []) {
       });
     });
 
-    // 4. Photos ajoutées directement par les artisans (table photos_chantier)
+    // 4. Audits (constructeur) : photos prises sur un point de la grille
+    audits.forEach((audit) => {
+      const points = {};
+      (audit.grille || []).forEach((sec) => (sec.points || []).forEach((p) => { points[p.id] = p; }));
+      Object.entries(audit.resultats || {}).forEach(([ptId, res]) => {
+        (res?.photos || []).forEach((raw, i) => {
+          const photo = normaliserPhoto(raw);
+          if (!photo.url) return;
+          const pt = points[ptId];
+          const auteur = auteurLabel(photo, audit.auditeur_nom || 'Constructeur');
+          liste.push({
+            key: `audit-${audit.id}-${ptId}-${i}`,
+            url: photo.url,
+            origine: 'audit',
+            detail: `Audit du ${formatDateAudit(audit.date_audit)}${pt ? ` - ${pt.theme || pt.libelle}` : ''}`,
+            entreprise: 'Constructeur',
+            auteur,
+            auteurFiltre: auteur,
+            description: res.observation || '',
+            lotId: photo.lot_manuel ? (photo.lot_id || null) : null,
+            lotModifiable: true,
+            date: datePhoto(photo) || audit.date_audit || null,
+            dateUpload: datePhoto(photo),
+            auteurId: photo.auteur_id || null,
+            ref: { type: 'audit', audit, ptId, url: photo.url },
+          });
+        });
+      });
+    });
+
+    // 5. Photos ajoutées directement par les artisans (table photos_chantier)
     photosLibres.forEach((row) => {
       if (!row?.url) return;
       const st = row.soustraitant_id ? sousTraitants.find((x) => x.id === row.soustraitant_id) : null;
@@ -241,9 +276,9 @@ export function usePhotosChantier(chantierId, photosLibres = []) {
 
     return liste.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tachesChantier, controles, modelesCQ, sousTraitants, getComptesRendusByChantier, chantierId, photosLibres]);
+  }, [tachesChantier, controles, modelesCQ, sousTraitants, getComptesRendusByChantier, chantierId, photosLibres, audits]);
 
-  return { photos, lots, lotsChantier, autresLots, nomLot };
+  return { photos, lots, lotsChantier, autresLots, nomLot, majAudit };
 }
 
 export function PhotosTab({
@@ -257,7 +292,7 @@ export function PhotosTab({
   const { profile } = useAuth();
   const { saveControleFromModele } = useReferentielCQ();
   const { updateCompteRendu } = useCompteRendu();
-  const { photos, lots, lotsChantier, autresLots, nomLot } = usePhotosChantier(chantierId, photosLibres);
+  const { photos, lots, lotsChantier, autresLots, nomLot, majAudit } = usePhotosChantier(chantierId, photosLibres);
 
   const [filtreLot, setFiltreLot] = useState('');
   const [filtreAuteur, setFiltreAuteur] = useState('');
@@ -339,6 +374,12 @@ export function PhotosTab({
       } else if (photo.ref.type === 'cr') {
         const { cr, url } = photo.ref;
         await updateCompteRendu(cr.id, { photos: (cr.photos || []).map((p) => majPhoto(p, url, lotId)) });
+      } else if (photo.ref.type === 'audit') {
+        const { audit, ptId, url } = photo.ref;
+        const resultats = JSON.parse(JSON.stringify(audit.resultats || {}));
+        if (!resultats[ptId]) throw new Error('Point d’audit introuvable');
+        resultats[ptId].photos = (resultats[ptId].photos || []).map((p) => majPhoto(p, url, lotId));
+        await majAudit(audit, { resultats });
       } else if (photo.ref.type === 'cq') {
         const { controle, catId, scId, ptId, champ, url } = photo.ref;
         const resultats = JSON.parse(JSON.stringify(controle.resultats || {}));

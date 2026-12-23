@@ -8,12 +8,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
-import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, RotateCcw, Trash2, Cloud, ListPlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, RotateCcw, Trash2, Cloud, ListPlus, Camera } from 'lucide-react';
 import { NOTES_AUDIT, calculerScoreAudit } from '@/lib/grilleAudit';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
 import { couleurNote, formatNote, STYLES_NOTE_POINT } from '@/components/audit/auditUtils';
 import { ActionsAudit, useActionsAudit, titreNoteActions, DESTINATIONS_ACTION } from '@/components/audit/ActionsAudit.jsx';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
+import { ImageUploadCQ } from '@/components/controle-qualite/ImageUploadCQ';
+import { StorageImage } from '@/components/StorageImage.jsx';
+import { openStorageFile } from '@/lib/storage';
 
 const SANS_CONDUCTEUR = 'aucun';
 
@@ -27,6 +30,7 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
   const [commentaire, setCommentaire] = useState(audit.commentaire_general || '');
   const [obsOuvertes, setObsOuvertes] = useState(() =>
     Object.fromEntries(Object.entries(audit.resultats || {}).filter(([, r]) => r?.observation).map(([id]) => [id, true])));
+  const [photosOuvertes, setPhotosOuvertes] = useState({});
   const [etat, setEtat] = useState('enregistre'); // enregistre | en_attente | enregistrement | erreur
   const timerRef = useRef(null);
   const auditRef = useRef(audit);
@@ -74,12 +78,14 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Les photos restent modifiables même sur un audit terminé (elles ne changent pas la note)
   const majPoint = (pointId, champ, valeur) => {
-    if (termine) return;
+    if (termine && champ !== 'photos') return;
     setResultats((prev) => {
       const actuel = prev[pointId] || {};
       const suivant = { ...prev, [pointId]: { ...actuel, [champ]: valeur } };
-      if (!suivant[pointId].note && !suivant[pointId].observation) delete suivant[pointId];
+      const p = suivant[pointId];
+      if (!p.note && !p.observation && !(p.photos || []).length) delete suivant[pointId];
       programmer({ resultats: suivant });
       return suivant;
     });
@@ -109,7 +115,7 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
       `${scores.nbNonRenseignes} point(s) ne sont pas renseignés : ils comptent comme « Mauvais ». Terminer quand même l'audit ?`)) return;
     await viderAttente();
     await enregistrer({ statut: 'termine', resultats, commentaire_general: commentaire });
-    toast({ title: 'Audit terminé ✅', description: `Note : ${formatNote(scores.noteSur20)} / 20` });
+    toast({ title: 'Audit terminé ✅', description: `Résultat : ${formatNote(scores.pourcentage)}` });
   };
 
   // Crée une action à partir d'un point (thème + observation, ou libellé du point)
@@ -189,8 +195,8 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
               <p className="font-medium">{audit.auditeur_nom || '-'}</p>
             </div>
             <div className="flex items-center gap-3 lg:justify-end">
-              <div className={`px-4 py-2 rounded-lg border text-center ${couleurNote(scores.noteSur20)}`}>
-                <p className="text-2xl font-bold leading-none">{formatNote(scores.noteSur20)}<span className="text-sm font-medium"> / 20</span></p>
+              <div className={`px-4 py-2 rounded-lg border text-center ${couleurNote(scores.pourcentage)}`}>
+                <p className="text-2xl font-bold leading-none">{formatNote(scores.pourcentage)}</p>
                 <p className="text-[11px] mt-1">{scores.score} / {scores.scoreMax} pts</p>
               </div>
             </div>
@@ -234,6 +240,8 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
               numero += 1;
               const res = resultats[point.id] || {};
               const obsVisible = obsOuvertes[point.id] || !!res.observation;
+              const photosPoint = res.photos || [];
+              const photosVisibles = photosOuvertes[point.id];
               return (
                 <div key={point.id} className="p-3 rounded-md border bg-slate-50">
                   <div className="flex flex-col md:flex-row md:items-center gap-2">
@@ -254,6 +262,13 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
                         title="Créer une action à partir de ce point" onClick={() => setChoixActionPour((p) => (p === point.id ? null : point.id))}>
                         <ListPlus className="h-4 w-4" />
                       </Button>
+                      <Button type="button" size="icon" variant="ghost" className={`relative h-8 w-8 ${photosPoint.length ? 'text-blue-600' : 'text-slate-400'}`}
+                        title={photosPoint.length ? `${photosPoint.length} photo(s)` : 'Ajouter des photos'} onClick={() => setPhotosOuvertes((o) => ({ ...o, [point.id]: !photosVisibles }))}>
+                        <Camera className="h-4 w-4" />
+                        {photosPoint.length > 0 && (
+                          <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-blue-600 text-white text-[9px] leading-[15px] text-center">{photosPoint.length}</span>
+                        )}
+                      </Button>
                       <Button type="button" size="icon" variant="ghost" className={`h-8 w-8 ${res.observation ? 'text-blue-600' : 'text-slate-400'}`}
                         title="Observation" onClick={() => setObsOuvertes((o) => ({ ...o, [point.id]: !obsVisible }))}>
                         <MessageSquarePlus className="h-4 w-4" />
@@ -269,6 +284,20 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
                         </Button>
                       ))}
                       <Button type="button" size="sm" variant="ghost" onClick={() => setChoixActionPour(null)}>Annuler</Button>
+                    </div>
+                  )}
+                  {!photosVisibles && photosPoint.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {photosPoint.map((ph, i) => (
+                        <StorageImage key={ph.url || i} src={ph.url} alt={ph.nom || `Photo ${i + 1}`}
+                          className="h-14 w-14 object-cover rounded border cursor-pointer hover:opacity-80" onClick={() => openStorageFile(ph.url)} />
+                      ))}
+                    </div>
+                  )}
+                  {photosVisibles && (
+                    <div className="mt-2 p-2 rounded-md bg-white border">
+                      <ImageUploadCQ images={photosPoint} chantierId={audit.chantier_id} onImagesChange={(v) => majPoint(point.id, 'photos', v)} />
+                      <p className="text-[11px] text-slate-500 mt-2">Ces photos apparaissent aussi dans l’onglet Photos du chantier.</p>
                     </div>
                   )}
                   {obsVisible && (

@@ -12,7 +12,7 @@ import { format } from 'date-fns';
 import { useAuditsChantier } from '@/hooks/useAuditsChantier';
 import { useReferentielAudit } from '@/hooks/useReferentielAudit';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
-import { moyenneAudits, nbPointsGrille } from '@/lib/grilleAudit';
+import { moyenneAudits, nbPointsGrille, pourcentageAudit } from '@/lib/grilleAudit';
 import { AuditForm } from '@/components/audit/AuditForm.jsx';
 import { couleurNote, formatNote, formatDateAudit } from '@/components/audit/auditUtils';
 import { TableauxActionsAudit } from '@/components/audit/ActionsAudit.jsx';
@@ -89,8 +89,8 @@ export function AuditChantierTab({ chantier, auditInitialId = null }) {
       <Card>
         <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
           <div className={`px-5 py-3 rounded-lg border text-center ${couleurNote(moyenne)}`}>
-            <p className="text-3xl font-bold leading-none">{formatNote(moyenne)}<span className="text-base font-medium"> / 20</span></p>
-            <p className="text-xs mt-1">Note du chantier</p>
+            <p className="text-3xl font-bold leading-none">{formatNote(moyenne)}</p>
+            <p className="text-xs mt-1">Résultat du chantier</p>
           </div>
           <div className="flex-1 text-sm text-slate-600 space-y-1">
             <p>
@@ -125,9 +125,8 @@ export function AuditChantierTab({ chantier, auditInitialId = null }) {
           {audits.map((a) => (
             <button key={a.id} type="button" onClick={() => setAuditOuvertId(a.id)}
               className="w-full text-left p-3 rounded-lg border bg-white hover:border-primary/50 hover:shadow-sm transition flex items-center gap-4">
-              <div className={`w-20 flex-shrink-0 px-2 py-1.5 rounded border text-center ${couleurNote(a.note_sur_20)}`}>
-                <p className="text-lg font-bold leading-none">{formatNote(a.note_sur_20)}</p>
-                <p className="text-[10px]">/ 20</p>
+              <div className={`w-20 flex-shrink-0 px-2 py-1.5 rounded border text-center ${couleurNote(pourcentageAudit(a))}`}>
+                <p className="text-lg font-bold leading-none">{formatNote(pourcentageAudit(a))}</p>
               </div>
               <div className="flex-1 min-w-0 text-sm">
                 <p className="font-medium text-slate-800">
@@ -156,7 +155,7 @@ export function AuditChantierTab({ chantier, auditInitialId = null }) {
               <div key={a.id} className="rounded-lg border p-3 bg-slate-50/50">
                 <button type="button" onClick={() => setAuditOuvertId(a.id)} className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 hover:text-primary">
                   Audit du {formatDateAudit(a.date_audit)}
-                  <span className={`px-1.5 py-0.5 rounded border text-xs ${couleurNote(a.note_sur_20)}`}>{formatNote(a.note_sur_20)} / 20</span>
+                  <span className={`px-1.5 py-0.5 rounded border text-xs ${couleurNote(pourcentageAudit(a))}`}>{formatNote(pourcentageAudit(a))}</span>
                   <span className="text-xs font-normal text-slate-500">{faites} / {nb} faite(s)</span>
                 </button>
                 <TableauxActionsAudit audit={a} ajoutPossible={false} masquerVides />

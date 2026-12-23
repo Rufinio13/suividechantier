@@ -10,7 +10,7 @@ import { useChantier } from '@/context/ChantierContext.jsx';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
 import { useAuditsChantier } from '@/hooks/useAuditsChantier';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
-import { moyenneAudits } from '@/lib/grilleAudit';
+import { moyenneAudits, pourcentageAudit } from '@/lib/grilleAudit';
 import { parseTaches } from '@/components/taches/TachesInline.jsx';
 import { couleurNote, formatNote, formatDateAudit } from '@/components/audit/auditUtils';
 
@@ -20,7 +20,7 @@ const SANS_CONDUCTEUR = 'sans';
 function PastilleNote({ note, petite = false }) {
   return (
     <span className={`inline-block rounded border text-center font-semibold ${petite ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1 text-sm min-w-[64px]'} ${couleurNote(note)}`}>
-      {formatNote(note)}{note != null && <span className="font-normal"> / 20</span>}
+      {formatNote(note)}
     </span>
   );
 }
@@ -106,7 +106,7 @@ export function AuditsChantier() {
         nbAudits: 0, nbTermines: 0, moyenne: null, dernier: null, actions: { total: 0, faites: 0 },
       }));
     return [
-      ...lignes.sort((a, b) => (a.moyenne ?? 99) - (b.moyenne ?? 99)),
+      ...lignes.sort((a, b) => (a.moyenne ?? 999) - (b.moyenne ?? 999)),
       ...sansAudit.sort((a, b) => a.nom.localeCompare(b.nom)),
     ];
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,7 +126,7 @@ export function AuditsChantier() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Audit chantier</h1>
-          <p className="text-muted-foreground">Notes des chantiers et des conducteurs de travaux (moyenne des audits terminés)</p>
+          <p className="text-muted-foreground">Résultats des chantiers et des conducteurs de travaux, en % (moyenne des audits terminés)</p>
         </div>
         <Link to="/referentiels?onglet=audit" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-primary">
           <Settings2 className="h-4 w-4" />Modifier la grille d’audit
@@ -140,7 +140,7 @@ export function AuditsChantier() {
       {/* Chiffres clés */}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <Card><CardContent className="p-4">
-          <p className="text-xs text-slate-500">Note moyenne de l’agence</p>
+          <p className="text-xs text-slate-500">Résultat moyen de l’agence</p>
           <div className="mt-1"><PastilleNote note={moyenneAudits(termines)} /></div>
         </CardContent></Card>
         <Card><CardContent className="p-4">
@@ -164,7 +164,7 @@ export function AuditsChantier() {
 
       {/* Par conducteur */}
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-lg flex items-center gap-2"><HardHat className="h-5 w-5 text-primary" />Note par conducteur de travaux</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-lg flex items-center gap-2"><HardHat className="h-5 w-5 text-primary" />Résultat par conducteur de travaux</CardTitle></CardHeader>
         <CardContent>
           {parConducteur.length === 0 ? (
             <p className="text-sm text-slate-500 italic">Aucun audit pour le moment.</p>
@@ -200,7 +200,7 @@ export function AuditsChantier() {
 
       {/* Par chantier */}
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-lg flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" />Note par chantier</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-lg flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" />Résultat par chantier</CardTitle></CardHeader>
         <CardContent>
           {parChantier.length === 0 ? (
             <p className="text-sm text-slate-500 italic">Aucun chantier audité ni en cours.</p>
@@ -229,7 +229,7 @@ export function AuditsChantier() {
                       <td className="py-2 px-3">{l.conducteur ? nomMembre(l.conducteur) : <span className="text-slate-400">-</span>}</td>
                       <td className="py-2 px-3">{l.nbTermines}{l.nbAudits > l.nbTermines && <span className="text-xs text-amber-700"> (+{l.nbAudits - l.nbTermines} en cours)</span>}</td>
                       <td className="py-2 px-3">
-                        {l.dernier ? <span className="inline-flex items-center gap-2">{formatDateAudit(l.dernier.date_audit)}<PastilleNote note={l.dernier.note_sur_20} petite /></span> : '-'}
+                        {l.dernier ? <span className="inline-flex items-center gap-2">{formatDateAudit(l.dernier.date_audit)}<PastilleNote note={pourcentageAudit(l.dernier)} petite /></span> : '-'}
                       </td>
                       <td className="py-2 pl-3">{l.actions.total ? `${l.actions.faites} / ${l.actions.total}` : '-'}</td>
                     </tr>
@@ -274,9 +274,8 @@ export function AuditsChantier() {
                 return (
                   <button key={a.id} type="button" onClick={() => ouvrirAudit(a)}
                     className="w-full text-left p-3 rounded-lg border bg-white hover:border-primary/50 hover:shadow-sm transition flex items-center gap-4">
-                    <div className={`w-20 flex-shrink-0 px-2 py-1.5 rounded border text-center ${couleurNote(a.note_sur_20)}`}>
-                      <p className="text-lg font-bold leading-none">{formatNote(a.note_sur_20)}</p>
-                      <p className="text-[10px]">/ 20</p>
+                    <div className={`w-20 flex-shrink-0 px-2 py-1.5 rounded border text-center ${couleurNote(pourcentageAudit(a))}`}>
+                      <p className="text-lg font-bold leading-none">{formatNote(pourcentageAudit(a))}</p>
                     </div>
                     <div className="flex-1 min-w-0 text-sm">
                       <p className="font-medium text-slate-800 truncate">

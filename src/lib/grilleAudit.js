@@ -83,7 +83,7 @@ export const nbPointsGrille = (grille = []) => grille.reduce((n, s) => n + (s.po
  * on ne peut pas améliorer sa note en laissant des points vides.
  * @param {Array} grille sections et points (copie enregistrée dans l'audit)
  * @param {Object} resultats { [idPoint]: { note, observation } }
- * @returns {{ sections: Object, score: number, scoreMax: number, noteSur20: number|null, nbNonRenseignes: number }}
+ * @returns {{ sections: Object, score: number, scoreMax: number, pourcentage: number|null, noteSur20: number|null, nbNonRenseignes: number }}
  */
 export function calculerScoreAudit(grille = [], resultats = {}) {
   const sections = {};
@@ -106,13 +106,19 @@ export function calculerScoreAudit(grille = [], resultats = {}) {
     scoreMax += max;
   });
 
+  const pourcentage = scoreMax > 0 ? (score / scoreMax) * 100 : null;
+  // note_sur_20 reste enregistrée en base pour compatibilité ; l'affichage se fait en pourcentage
   const noteSur20 = scoreMax > 0 ? Math.round((score / scoreMax) * 20 * 100) / 100 : null;
-  return { sections, score, scoreMax, noteSur20, nbNonRenseignes };
+  return { sections, score, scoreMax, pourcentage, noteSur20, nbNonRenseignes };
 }
 
-/** Moyenne des notes sur 20 d'une liste d'audits (ceux sans note sont ignorés). */
+/** Pourcentage d'un audit enregistré (points obtenus / points possibles), null si rien à noter. */
+export const pourcentageAudit = (audit) =>
+  audit?.score_max > 0 ? (Number(audit.score) / Number(audit.score_max)) * 100 : null;
+
+/** Moyenne des pourcentages d'une liste d'audits (ceux sans note sont ignorés). */
 export function moyenneAudits(audits = []) {
-  const notes = audits.map((a) => a.note_sur_20).filter((n) => n != null).map(Number);
+  const notes = audits.map(pourcentageAudit).filter((n) => n != null);
   if (notes.length === 0) return null;
   return Math.round((notes.reduce((s, n) => s + n, 0) / notes.length) * 100) / 100;
 }
