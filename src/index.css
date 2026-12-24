@@ -7,6 +7,16 @@ html, body, #root {
   max-width: 100vw;
 }
 
+/* iPhone / iPad : Safari zoome automatiquement sur un champ dont le texte fait moins de 16 px,
+   et ne dézoome pas ensuite. 16 px minimum sur les champs supprime ce zoom (le zoom à deux doigts reste possible). */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 @layer base {
   :root {
     --background: 0 0% 100%;
