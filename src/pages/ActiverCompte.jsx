@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, Smartphone } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -151,6 +151,11 @@ export function ActiverCompte() {
                 : 'Activer mon compte'}
             </Button>
           </form>
+          <a href="/installer" target="_blank" rel="noopener"
+            className="mt-4 flex items-center justify-center gap-2 rounded-md border border-dashed p-3 text-sm text-slate-600 hover:bg-slate-50">
+            <Smartphone className="h-4 w-4 shrink-0" style={{ color: '#9FC760' }} />
+            Installer l'application sur votre téléphone : voir comment
+          </a>
         </CardContent>
       </Card>
     </div>

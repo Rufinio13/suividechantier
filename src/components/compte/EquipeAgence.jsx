@@ -10,6 +10,8 @@ import { useToast } from '@/components/ui/use-toast';
 import { useConfirm } from '@/hooks/useConfirm';
 import { supabase } from '@/lib/supabaseClient';
 import { POSTES } from '@/lib/postes';
+import { SITE_URL_PUBLIQUE, estLienHttps } from '@/lib/siteUrl';
+import { QrCodeInstallation } from '@/components/QrCodeInstallation.jsx';
 import { Users, UserPlus, Loader2, Copy, Check, CheckCircle, Link2 } from 'lucide-react';
 
 const DUREES = [
@@ -243,7 +245,7 @@ function NouvelAccesDialog({ isOpen, onClose, onCree }) {
     setEnCours(true);
     try {
       const data = await appelerGererEquipe({
-        action: 'inviter', ...form, dureeJours: duree, siteUrl: window.location.origin,
+        action: 'inviter', ...form, dureeJours: duree, siteUrl: SITE_URL_PUBLIQUE,
       });
       setResultat(data);
       onCree?.();
@@ -297,6 +299,15 @@ function NouvelAccesDialog({ isOpen, onClose, onCree }) {
             <p className="text-[11px] text-amber-700">
               ⚠️ Valable jusqu'au {format(new Date(resultat.expiresAt), "dd/MM/yyyy 'à' HH:mm", { locale: fr })}, utilisable une seule fois.
             </p>
+            {!estLienHttps(resultat.link) && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2">
+                  ⚠️ Ce lien n'utilise pas l'adresse publique en https : il ne fonctionnera pas sur le téléphone de la personne. Ne l'envoyez pas.
+                </p>
+              )}
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Installer l'application</p>
+              <QrCodeInstallation taille={120} compact />
+            </div>
             <DialogFooter>
               <Button onClick={fermer}>Fermer</Button>
             </DialogFooter>

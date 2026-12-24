@@ -27,6 +27,7 @@ import { Login } from '@/pages/Login.jsx';
 import { ResetPassword } from '@/pages/ResetPassword.jsx';
 import { SetPassword } from '@/pages/SetPassword.jsx';
 import { ActiverCompte } from '@/pages/ActiverCompte.jsx';
+import { Installer } from '@/pages/Installer.jsx';
 import { useAuth } from '@/hooks/useAuth.jsx';
 import { MonCompte } from '@/pages/MonCompte.jsx';
 import { BureauEtudes } from '@/pages/BureauEtudes.jsx';
@@ -88,6 +89,7 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/set-password" element={<SetPassword />} />
           <Route path="/activer-compte" element={<ActiverCompte />} />
+          <Route path="/installer" element={<Installer />} />
 
           <Route
             path="/"

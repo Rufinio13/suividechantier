@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { POSTES } from '@/lib/postes';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { EquipeAgence } from '@/components/compte/EquipeAgence';
-import { Building2 } from 'lucide-react';
+import { Building2, Smartphone } from 'lucide-react';
+import { QrCodeInstallation } from '@/components/QrCodeInstallation.jsx';
 
 export function MonCompte() {
   const { toast } = useToast();
@@ -369,6 +370,26 @@ export function MonCompte() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* ─── INSTALLER L'APPLICATION ───────────────────────────────────────── */}
+      <Card className="border border-[#e8e2d9] shadow-sm bg-white">
+        <CardHeader>
+          <CardTitle className="text-base font-bold uppercase tracking-wide flex items-center gap-2"
+            style={{ color: '#683B11' }}>
+            <Smartphone className="h-4 w-4" style={{ color: '#F8B45B' }} />
+            Installer l'application
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-slate-600">
+            Ce QR code est le même pour tout le monde : il ouvre la page qui explique comment ajouter l'application
+            à l'écran d'accueil du téléphone. Il ne donne accès à aucun compte, vous pouvez l'imprimer et l'afficher.
+          </p>
+          <div className="flex justify-center sm:justify-start">
+            <QrCodeInstallation taille={168} />
+          </div>
         </CardContent>
       </Card>
     </div>

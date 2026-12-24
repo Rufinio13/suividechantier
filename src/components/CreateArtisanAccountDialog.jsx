@@ -4,6 +4,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Link2, UserPlus, CheckCircle, Copy, Check, UserCheck } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabaseClient";
+import { SITE_URL_PUBLIQUE, estLienHttps } from "@/lib/siteUrl";
+import { QrCodeInstallation } from "@/components/QrCodeInstallation.jsx";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 
@@ -32,7 +34,7 @@ export function CreateArtisanAccountDialog({ artisan, isOpen, onClose, onSuccess
     setIsGenerating(true);
     try {
       const { data, error } = await supabase.functions.invoke('invite-artisan', {
-        body: { soustraitantId: artisan.id, siteUrl: window.location.origin, dureeJours: duree },
+        body: { soustraitantId: artisan.id, siteUrl: SITE_URL_PUBLIQUE, dureeJours: duree },
       });
 
       if (error) {
@@ -108,6 +110,13 @@ export function CreateArtisanAccountDialog({ artisan, isOpen, onClose, onSuccess
             </div>
           )}
 
+          {result && (
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Installer l'application</p>
+              <QrCodeInstallation taille={120} compact />
+            </div>
+          )}
+
           {result?.existing && (
             <div className="bg-green-50 border border-green-200 rounded-md p-3 flex items-center gap-2">
               <UserCheck className="h-5 w-5 text-green-600 flex-shrink-0" />
@@ -140,6 +149,11 @@ export function CreateArtisanAccountDialog({ artisan, isOpen, onClose, onSuccess
                 ⚠️ Valable jusqu'au {format(new Date(result.expiresAt), "dd/MM/yyyy 'à' HH:mm", { locale: fr })}, utilisable une seule fois.
                 Générer un nouveau lien invalide le précédent.
               </p>
+              {!estLienHttps(result.link) && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2">
+                  ⚠️ Ce lien n'utilise pas l'adresse publique en https : il ne fonctionnera pas sur le téléphone de la personne. Ne l'envoyez pas.
+                </p>
+              )}
             </div>
           )}
         </div>
