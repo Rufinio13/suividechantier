@@ -9,11 +9,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Plus, Eye, EyeOff, Package, Sparkles } from 'lucide-react';
+import { ArrowLeft, Plus, Eye, EyeOff, Package, BookOpen, LayoutGrid, Table as TableIcon } from 'lucide-react';
 import { CommandeForm } from '@/components/commandes/CommandeForm.jsx';
 import { CommandeItem } from '@/components/commandes/CommandeItem.jsx';
+import { CommandesTable } from '@/components/commandes/CommandesTable.jsx';
 import { format, parseISO, isBefore, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
+
+const CLE_VUE = 'commandes.vue';
+const lireVue = () => {
+  try { return localStorage.getItem(CLE_VUE) === 'tableau' ? 'tableau' : 'cartes'; } catch { return 'cartes'; }
+};
 
 export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
   const params = useParams();
@@ -29,6 +35,12 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [editingCommande, setEditingCommande] = useState(null);
   const [masquerLivrees, setMasquerLivrees] = useState(true);
+  const [vue, setVue] = useState(lireVue);
+
+  const changerVue = (v) => {
+    setVue(v);
+    try { localStorage.setItem(CLE_VUE, v); } catch { /* stockage indisponible */ }
+  };
 
   const chantier = useMemo(() => chantiers.find(c => c.id === chantierId), [chantiers, chantierId]);
 
@@ -105,16 +117,16 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
     }
   };
 
-  // Appliquer un template
+  // Appliquer un référentiel
   const handleAppliquerTemplate = async () => {
     if (!selectedTemplateId) {
-      alert('Veuillez sélectionner un template');
+      alert('Veuillez sélectionner un référentiel');
       return;
     }
 
     const template = modelesCommande.find(m => m.id === selectedTemplateId);
     if (!template || !template.commandes_types || template.commandes_types.length === 0) {
-      alert('Ce template ne contient aucune commande');
+      alert('Ce référentiel ne contient aucune commande');
       return;
     }
 
@@ -128,19 +140,19 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
         delai_commande_semaines: ct.delai_semaines,
         date_commande_reelle: null,
         livraison_realisee: false,
-        notes: `Créée depuis le template "${template.titre}"`
+        notes: `Créée depuis le référentiel "${template.titre}"`
       }));
 
       for (const commande of commandesACreer) {
         await addCommande(commande);
       }
 
-      alert(`${commandesACreer.length} commande(s) créée(s) depuis le template "${template.titre}"`);
+      alert(`${commandesACreer.length} commande(s) créée(s) depuis le référentiel "${template.titre}"`);
       setIsTemplateModalOpen(false);
       setSelectedTemplateId('');
     } catch (error) {
-      console.error('Erreur lors de l\'application du template:', error);
-      alert('Erreur lors de l\'application du template');
+      console.error('Erreur lors de l\'application du référentiel:', error);
+      alert('Erreur lors de l\'application du référentiel');
     }
   };
 
@@ -178,7 +190,7 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
     <div className={`space-y-6 ${isEmbedded ? 'py-0' : ''}`}>
       {pageHeader}
 
-      <Card className={`bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200 shadow-lg ${isEmbedded ? 'shadow-none border-0' : ''}`}>
+      <Card className={isEmbedded ? 'border-0 shadow-none bg-transparent' : ''}>
         {!isEmbedded && (
           <CardHeader>
             <CardTitle className="text-xl">Gestion des Commandes</CardTitle>
@@ -199,17 +211,21 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
                 Masquer les commandes livrées
               </label>
             </div>
+
+            <div className="inline-flex rounded-md border p-0.5 sm:ml-auto">
+              <Button size="sm" variant={vue === 'cartes' ? 'secondary' : 'ghost'} onClick={() => changerVue('cartes')}>
+                <LayoutGrid className="mr-1.5 h-4 w-4" /> Cartes
+              </Button>
+              <Button size="sm" variant={vue === 'tableau' ? 'secondary' : 'ghost'} onClick={() => changerVue('tableau')}>
+                <TableIcon className="mr-1.5 h-4 w-4" /> Tableau
+              </Button>
+            </div>
             
             <div className="flex gap-2">
               {modelesCommande.length > 0 && (
-                <Button 
-                  onClick={() => setIsTemplateModalOpen(true)} 
-                  size="sm"
-                  variant="outline"
-                  className="bg-purple-50 border-purple-300 hover:bg-purple-100"
-                >
-                  <Sparkles className="mr-2 h-4 w-4" />
-                  Appliquer un template
+                <Button onClick={() => setIsTemplateModalOpen(true)} size="sm" variant="outline">
+                  <BookOpen className="mr-2 h-4 w-4" />
+                  Appliquer un référentiel
                 </Button>
               )}
               
@@ -222,7 +238,15 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
 
           {/* Liste des commandes */}
           <AnimatePresence>
-            {commandesChantier.length > 0 ? (
+            {commandesChantier.length > 0 && vue === 'tableau' ? (
+              <CommandesTable
+                commandes={commandesChantier}
+                isCommandeEnRetard={isCommandeEnRetard}
+                onEdit={handleOpenModal}
+                onDelete={handleDeleteCommande}
+                onToggleLivraison={handleToggleLivraison}
+              />
+            ) : commandesChantier.length > 0 ? (
               <div className="space-y-3">
                 {commandesChantier.map(commande => (
                   <CommandeItem
@@ -249,12 +273,9 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
                 
                 <div className="flex gap-2">
                   {modelesCommande.length > 0 && (
-                    <Button 
-                      onClick={() => setIsTemplateModalOpen(true)}
-                      variant="outline"
-                    >
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Appliquer un template
+                    <Button onClick={() => setIsTemplateModalOpen(true)} variant="outline">
+                      <BookOpen className="mr-2 h-4 w-4" />
+                      Appliquer un référentiel
                     </Button>
                   )}
                   
@@ -288,20 +309,20 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <Sparkles className="mr-2 h-5 w-5 text-purple-600" />
-              Appliquer un template de commandes
+              <BookOpen className="mr-2 h-5 w-5 text-primary" />
+              Appliquer un référentiel de commandes
             </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div>
               <p className="text-sm text-muted-foreground mb-4">
-                Sélectionnez un template pour créer automatiquement toutes ses commandes sur ce chantier.
+                Sélectionnez un référentiel pour créer automatiquement toutes ses commandes sur ce chantier.
               </p>
               
               <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Choisir un template..." />
+                  <SelectValue placeholder="Choisir un référentiel..." />
                 </SelectTrigger>
                 <SelectContent>
                   {modelesCommande.map(modele => (
@@ -314,9 +335,9 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
             </div>
 
             {selectedTemplateId && (
-              <Card className="bg-blue-50 border-blue-200">
+              <Card className="bg-muted/40">
                 <CardContent className="pt-4">
-                  <p className="text-sm text-blue-900">
+                  <p className="text-sm text-muted-foreground">
                     {modelesCommande.find(m => m.id === selectedTemplateId)?.commandes_types?.length || 0} commande(s) seront créées.
                     Vous devrez ensuite choisir le fournisseur et la date de livraison pour chaque commande.
                   </p>
@@ -330,7 +351,7 @@ export function Commandes({ isEmbedded = false, embeddedChantierId = null }) {
               Annuler
             </Button>
             <Button onClick={handleAppliquerTemplate} disabled={!selectedTemplateId}>
-              <Sparkles className="mr-2 h-4 w-4" />
+              <BookOpen className="mr-2 h-4 w-4" />
               Appliquer
             </Button>
           </DialogFooter>

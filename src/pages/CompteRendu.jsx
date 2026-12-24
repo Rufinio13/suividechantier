@@ -1,569 +1,202 @@
-import React, { useState, useMemo } from 'react';
+// Comptes rendus d'un chantier : même fonctionnement que l'onglet Audit
+// (liste + saisie en pleine page avec enregistrement automatique + actions Chantier / BE).
+import React, { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext.jsx';
 import { useCompteRendu } from '@/context/CompteRenduContext.jsx';
+import { useCommentaires } from '@/context/CommentairesContext.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ImageUploadCR } from '@/components/compte-rendu/ImageUploadCR.jsx';
-import { ArrowLeft, Plus, Calendar, Edit, Trash2, Search, Camera, FileText, Download, Eye } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import jsPDF from 'jspdf';
-import { StorageImage } from '@/components/StorageImage.jsx';
-import { openStorageFile } from '@/lib/storage';
+import { Card, CardContent } from '@/components/ui/card';
+import { useToast } from '@/components/ui/use-toast';
+import { ArrowLeft, Plus, Search, FileText, Download, Trash2, FolderOpen, Camera, ListTodo, Loader2, Users } from 'lucide-react';
+import { format } from 'date-fns';
+import { parseTaches } from '@/components/taches/TachesInline.jsx';
+import { TableauxActions, DESTINATIONS_ACTION } from '@/components/audit/ActionsAudit.jsx';
+import { MenuActionsCQ } from '@/components/controle-qualite/MenuActionsCQ.jsx';
+import { CompteRenduForm } from '@/components/compte-rendu/CompteRenduForm.jsx';
+import { formatDateCR, lienCompteRendu } from '@/components/compte-rendu/compteRenduUtils';
+import { telechargerCompteRenduPdf } from '@/lib/compteRenduPdf';
 
 export function CompteRendu({ isEmbedded = false, embeddedChantierId = null }) {
   const params = useParams();
   const chantierId = isEmbedded ? embeddedChantierId : params.id;
-
+  const { toast } = useToast();
   const { chantiers } = useChantier();
-  const {
-    getComptesRendusByChantier,
-    addCompteRendu,
-    updateCompteRendu,
-    deleteCompteRendu,
-    loading
-  } = useCompteRendu();
+  const { getComptesRendusByChantier, addCompteRendu, updateCompteRendu, deleteCompteRendu, loading } = useCompteRendu();
+  const { commentaires = [] } = useCommentaires();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [editingCompteRendu, setEditingCompteRendu] = useState(null);
-  const [viewingCompteRendu, setViewingCompteRendu] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [ouvertId, setOuvertId] = useState(null);
+  const [recherche, setRecherche] = useState('');
+  const [creation, setCreation] = useState(false);
 
-  const chantier = useMemo(() => chantiers.find(c => c.id === chantierId), [chantiers, chantierId]);
-  const comptesRendus = useMemo(() => getComptesRendusByChantier(chantierId), [chantierId, getComptesRendusByChantier]);
+  const chantier = useMemo(() => chantiers.find((c) => c.id === chantierId), [chantiers, chantierId]);
+  const comptesRendus = useMemo(
+    () => [...getComptesRendusByChantier(chantierId)].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)),
+    [chantierId, getComptesRendusByChantier]);
 
-  const filteredComptesRendus = useMemo(() => {
-    return comptesRendus.filter(cr => {
-      const search = searchTerm.toLowerCase();
-      return (
-        cr.titre?.toLowerCase().includes(search) ||
-        cr.description?.toLowerCase().includes(search) ||
-        cr.participants?.toLowerCase().includes(search)
-      );
-    });
-  }, [comptesRendus, searchTerm]);
-
-  // =========================================
-  // GESTION MODALE CRÉATION/ÉDITION
-  // =========================================
-  const handleOpenModal = (compteRendu = null) => {
-    if (compteRendu) {
-      setEditingCompteRendu({
-        id: compteRendu.id,
-        titre: compteRendu.titre,
-        description: compteRendu.description || '',
-        participants: compteRendu.participants || '',
-        observations: compteRendu.observations || '',
-        decisions: compteRendu.decisions || '',
-        photos: compteRendu.photos || []
-      });
-    } else {
-      setEditingCompteRendu({
-        id: null,
-        titre: '',
-        description: '',
-        participants: '',
-        observations: '',
-        decisions: '',
-        photos: []
-      });
-    }
-    setIsModalOpen(true);
+  // Actions de chaque compte rendu (notes des commentaires liées)
+  const actionsDe = (crId) => {
+    const lignes = commentaires.filter((c) => c.compte_rendu_id === crId).flatMap((c) => parseTaches(c.texte));
+    return { total: lignes.length, faites: lignes.filter((l) => l.checked).length };
   };
+  const lignesParDestination = (crId) => DESTINATIONS_ACTION.map((d) => ({
+    titre: d.label,
+    lignes: commentaires.filter((c) => c.compte_rendu_id === crId && (c.categorie || 'journal') === d.value).flatMap((c) => parseTaches(c.texte)),
+  }));
 
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setEditingCompteRendu(null);
-  };
+  const filtres = comptesRendus.filter((cr) => {
+    const q = recherche.trim().toLowerCase();
+    return !q || [cr.titre, cr.description, cr.participants, cr.observations].some((t) => t?.toLowerCase().includes(q));
+  });
+  const avecActions = comptesRendus.map((cr) => ({ cr, ...actionsDe(cr.id) })).filter((x) => x.total > 0);
+  const totalActions = avecActions.reduce((n, x) => n + x.total, 0);
+  const totalFaites = avecActions.reduce((n, x) => n + x.faites, 0);
 
-  const handleSaveCompteRendu = async (e) => {
-    e.preventDefault();
-    if (!editingCompteRendu) return;
-
-    if (!editingCompteRendu.titre.trim()) {
-      alert('Le titre est obligatoire');
-      return;
-    }
-
+  const handleNouveau = async () => {
+    setCreation(true);
     try {
-      const dataToSave = {
-        titre: editingCompteRendu.titre,
-        description: editingCompteRendu.description,
-        participants: editingCompteRendu.participants,
-        observations: editingCompteRendu.observations,
-        decisions: editingCompteRendu.decisions,
-        photos: editingCompteRendu.photos
-      };
-
-      if (editingCompteRendu.id) {
-        await updateCompteRendu(editingCompteRendu.id, dataToSave);
-      } else {
-        await addCompteRendu(chantierId, dataToSave);
-      }
-      handleCloseModal();
-    } catch (error) {
-      console.error('Erreur lors de la sauvegarde:', error);
-      alert('Erreur lors de la sauvegarde du compte rendu');
+      const { data } = await addCompteRendu(chantierId, {
+        titre: `Compte rendu du ${format(new Date(), 'dd/MM/yyyy')}`,
+        description: '', participants: '', observations: '', decisions: '', photos: [],
+      });
+      setOuvertId(data.id);
+    } catch (e) {
+      console.error('❌ Création compte rendu:', e);
+      toast({ variant: 'destructive', title: 'Création impossible', description: e.message });
+    } finally {
+      setCreation(false);
     }
   };
 
-  const handleDeleteCompteRendu = async (compteRenduId) => {
-    if (window.confirm("Êtes-vous sûr de vouloir supprimer ce compte rendu ?")) {
-      try {
-        await deleteCompteRendu(compteRenduId);
-      } catch (error) {
-        console.error('Erreur lors de la suppression:', error);
-        alert('Erreur lors de la suppression du compte rendu');
-      }
-    }
-  };
-
-  // =========================================
-  // VISUALISATION
-  // =========================================
-  const handleOpenViewModal = (compteRendu) => {
-    setViewingCompteRendu(compteRendu);
-    setIsViewModalOpen(true);
-  };
-
-  const handleCloseViewModal = () => {
-    setIsViewModalOpen(false);
-    setViewingCompteRendu(null);
-  };
-
-  // =========================================
-  // TÉLÉCHARGEMENT PDF
-  // =========================================
-  const handleDownloadPDF = (cr) => {
-    const chantierName = chantier?.nomchantier || 'Chantier inconnu';
-    const doc = new jsPDF();
-    let y = 20;
-
-    doc.setFontSize(16);
-    doc.text('Compte rendu de visite', 20, y);
-    y += 10;
-
-    doc.setFontSize(12);
-    doc.text(`Chantier : ${chantierName}`, 20, y);
-    y += 10;
-
-    doc.text(`Titre : ${cr.titre}`, 20, y);
-    y += 10;
-
-    if (cr.date) {
-      doc.text(`Date : ${formatDate(cr.date)}`, 20, y);
-      y += 10;
-    }
-
-    if (cr.participants) {
-      doc.text('Participants :', 20, y);
-      y += 8;
-      doc.setFontSize(10);
-      const participantsLines = doc.splitTextToSize(cr.participants, 170);
-      doc.text(participantsLines, 25, y);
-      y += participantsLines.length * 5 + 5;
-    }
-
-    if (cr.description) {
-      doc.setFontSize(12);
-      doc.text('Description :', 20, y);
-      y += 8;
-      doc.setFontSize(10);
-      const descLines = doc.splitTextToSize(cr.description, 170);
-      doc.text(descLines, 25, y);
-      y += descLines.length * 5 + 5;
-    }
-
-    if (cr.observations) {
-      doc.setFontSize(12);
-      doc.text('Observations :', 20, y);
-      y += 8;
-      doc.setFontSize(10);
-      const obsLines = doc.splitTextToSize(cr.observations, 170);
-      doc.text(obsLines, 25, y);
-      y += obsLines.length * 5 + 5;
-    }
-
-    if (cr.decisions) {
-      doc.setFontSize(12);
-      doc.text('Décisions / Actions :', 20, y);
-      y += 8;
-      doc.setFontSize(10);
-      const decLines = doc.splitTextToSize(cr.decisions, 170);
-      doc.text(decLines, 25, y);
-      y += decLines.length * 5 + 5;
-    }
-
-    doc.save(`compte-rendu-${cr.titre.replace(/[^a-z0-9]/gi, '-')}.pdf`);
-  };
-
-  // =========================================
-  // FORMATAGE
-  // =========================================
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
+  const handleSupprimer = async (cr) => {
+    if (!window.confirm(`Supprimer le compte rendu « ${cr.titre} » ?`)) return;
     try {
-      return format(parseISO(dateString), 'dd MMMM yyyy', { locale: fr });
-    } catch (error) {
-      return 'Date invalide';
+      await deleteCompteRendu(cr.id);
+      toast({ title: 'Compte rendu supprimé' });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Suppression impossible', description: e.message });
     }
   };
 
-  if (loading && !isEmbedded) {
-    return <div className="flex justify-center items-center h-64">Chargement...</div>;
-  }
+  if (loading && !isEmbedded) return <div className="flex justify-center items-center h-64">Chargement...</div>;
 
   if (!chantier && !isEmbedded) {
     return (
       <div className="text-center py-10">
         <h2 className="text-2xl font-bold">Chantier non trouvé</h2>
-        <Button asChild className="mt-4">
-          <Link to="/chantiers"><ArrowLeft className="mr-2 h-4 w-4" />Retour</Link>
-        </Button>
+        <Button asChild className="mt-4"><Link to="/chantiers"><ArrowLeft className="mr-2 h-4 w-4" />Retour</Link></Button>
       </div>
     );
   }
 
-  const pageHeader = !isEmbedded ? (
-    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-      <div>
-        <Button variant="outline" size="sm" asChild className="mb-2">
-          <Link to={`/chantiers/${chantierId}`}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Retour au chantier
-          </Link>
-        </Button>
-        <h1 className="text-3xl font-bold">Comptes rendus de visite</h1>
-        <p className="text-muted-foreground">{chantier?.nomchantier}</p>
-      </div>
+  const entete = !isEmbedded && (
+    <div>
+      <Button variant="outline" size="sm" asChild className="mb-2">
+        <Link to={`/chantiers/${chantierId}`}><ArrowLeft className="mr-2 h-4 w-4" />Retour au chantier</Link>
+      </Button>
+      <h1 className="text-3xl font-bold">Comptes rendus</h1>
+      <p className="text-muted-foreground">{chantier?.nomchantier}</p>
     </div>
-  ) : null;
+  );
+
+  const ouvert = comptesRendus.find((cr) => cr.id === ouvertId);
+  if (ouvert) {
+    return (
+      <div className="space-y-4">
+        {entete}
+        <CompteRenduForm key={ouvert.id} compteRendu={ouvert} nomChantier={chantier?.nomchantier}
+          updateCompteRendu={updateCompteRendu} deleteCompteRendu={deleteCompteRendu} onClose={() => setOuvertId(null)} />
+      </div>
+    );
+  }
 
   return (
-    <div className={`space-y-6 ${isEmbedded ? 'py-0' : ''}`}>
-      {pageHeader}
+    <div className="space-y-4">
+      {entete}
 
-      <Card className={isEmbedded ? 'shadow-none border-0' : ''}>
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <div>
-              <CardTitle className="text-xl flex items-center">
-                <FileText className="mr-2 h-5 w-5 text-primary" />
-                Comptes Rendus
-              </CardTitle>
-            </div>
-            <Button onClick={() => handleOpenModal()}>
-              <Plus className="mr-2 h-4 w-4" /> Nouveau compte rendu
-            </Button>
+      {/* Synthèse */}
+      <Card>
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="px-5 py-3 rounded-lg border bg-slate-50 text-center">
+            <p className="text-3xl font-bold leading-none">{comptesRendus.length}</p>
+            <p className="text-xs mt-1 text-slate-600">compte(s) rendu(s)</p>
           </div>
-        </CardHeader>
-
-        <CardContent>
-          <div className="mb-4">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Rechercher un compte rendu..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-8 max-w-md"
-              />
-            </div>
+          <div className="flex-1 text-sm text-slate-600">
+            {totalActions > 0
+              ? <p className="flex items-center gap-1.5"><ListTodo className="h-4 w-4 text-slate-400" />Actions : <strong>{totalFaites} / {totalActions}</strong> faite(s)</p>
+              : <p>Les décisions notées en actions arrivent dans les commentaires du chantier (Chantier ou BE).</p>}
+            {comptesRendus[0] && <p>Dernier compte rendu le {formatDateCR(comptesRendus[0].date)}</p>}
           </div>
-
-          {filteredComptesRendus.length > 0 ? (
-            <ul className="space-y-3">
-              {filteredComptesRendus.map(cr => (
-                <li
-                  key={cr.id}
-                  className="p-4 border rounded-md bg-slate-50 hover:bg-slate-100 transition"
-                >
-                  <div className="flex justify-between items-start">
-                    <div className="flex-grow">
-                      <h4 className="font-medium text-sm text-slate-800">{cr.titre}</h4>
-                      <div className="flex items-center text-xs text-muted-foreground mt-1">
-                        <Calendar className="mr-1 h-3 w-3" />
-                        <span>{formatDate(cr.date)}</span>
-                      </div>
-                      {cr.description && (
-                        <p className="text-sm text-slate-600 mt-2 line-clamp-2">
-                          {cr.description}
-                        </p>
-                      )}
-                      {cr.photos && cr.photos.length > 0 && (
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-2">
-                          <Camera className="h-3 w-3" />
-                          <span>{cr.photos.length} photo(s)</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center space-x-1 ml-4">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleOpenViewModal(cr)}
-                        className="h-8 w-8 text-slate-500 hover:text-slate-700"
-                      >
-                        <Eye size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDownloadPDF(cr)}
-                        className="h-8 w-8 text-slate-500 hover:text-slate-700"
-                      >
-                        <Download size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleOpenModal(cr)}
-                        className="h-8 w-8 text-slate-500 hover:text-slate-700"
-                      >
-                        <Edit size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeleteCompteRendu(cr.id)}
-                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground text-center py-8">
-              {searchTerm
-                ? "Aucun compte rendu ne correspond à votre recherche."
-                : "Aucun compte rendu pour ce chantier pour le moment."}
-            </p>
-          )}
+          <Button onClick={handleNouveau} disabled={creation}>
+            {creation ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Plus className="h-4 w-4 mr-1" />}Nouveau compte rendu
+          </Button>
         </CardContent>
       </Card>
 
-      {/* MODALE CRÉATION/ÉDITION */}
-      {isModalOpen && editingCompteRendu && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4"
-          onClick={handleCloseModal}
-        >
-          <Card
-            className="w-full max-w-2xl z-50 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <CardHeader>
-              <CardTitle>
-                {editingCompteRendu.id ? 'Modifier le compte rendu' : 'Nouveau compte rendu'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSaveCompteRendu} className="space-y-4">
-                <div>
-                  <Label htmlFor="titre">Titre *</Label>
-                  <Input
-                    id="titre"
-                    value={editingCompteRendu.titre}
-                    onChange={(e) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      titre: e.target.value
-                    }))}
-                    placeholder="Titre du compte rendu"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="description">Description</Label>
-                  <Textarea
-                    id="description"
-                    value={editingCompteRendu.description}
-                    onChange={(e) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      description: e.target.value
-                    }))}
-                    placeholder="Description de la visite"
-                    rows={2}
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="participants">Participants</Label>
-                  <Textarea
-                    id="participants"
-                    value={editingCompteRendu.participants}
-                    onChange={(e) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      participants: e.target.value
-                    }))}
-                    placeholder="Liste des participants"
-                    rows={2}
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="observations">Observations</Label>
-                  <Textarea
-                    id="observations"
-                    value={editingCompteRendu.observations}
-                    onChange={(e) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      observations: e.target.value
-                    }))}
-                    placeholder="Observations lors de la visite"
-                    rows={3}
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="decisions">Décisions et actions</Label>
-                  <Textarea
-                    id="decisions"
-                    value={editingCompteRendu.decisions}
-                    onChange={(e) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      decisions: e.target.value
-                    }))}
-                    placeholder="Décisions prises et actions à mener"
-                    rows={3}
-                  />
-                </div>
-
-                {/* ✅ NOUVEAU : Utilisation de ImageUploadCR */}
-                <div>
-                  <Label className="mb-2">Photos</Label>
-                  <ImageUploadCR
-                    chantierId={chantierId}
-                    photos={editingCompteRendu.photos || []}
-                    onPhotosChange={(newPhotos) => setEditingCompteRendu(prev => ({
-                      ...prev,
-                      photos: newPhotos
-                    }))}
-                  />
-                </div>
-
-                <div className="flex justify-end space-x-2 pt-4">
-                  <Button type="button" variant="outline" onClick={handleCloseModal}>
-                    Annuler
-                  </Button>
-                  <Button type="submit">
-                    {editingCompteRendu.id ? 'Mettre à jour' : 'Ajouter'}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        </motion.div>
+      {comptesRendus.length > 3 && (
+        <div className="relative max-w-md">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input placeholder="Rechercher un compte rendu…" value={recherche} onChange={(e) => setRecherche(e.target.value)} className="pl-8" />
+        </div>
       )}
 
-      {/* MODALE VISUALISATION */}
-      {isViewModalOpen && viewingCompteRendu && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4"
-          onClick={handleCloseViewModal}
-        >
-          <Card
-            className="w-full max-w-2xl z-50 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <CardHeader>
-              <CardTitle>{viewingCompteRendu.titre}</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                {formatDate(viewingCompteRendu.date)}
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {viewingCompteRendu.description && (
-                <div>
-                  <h3 className="text-sm font-medium mb-1">Description</h3>
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">
-                    {viewingCompteRendu.description}
-                  </p>
-                </div>
-              )}
-
-              {viewingCompteRendu.participants && (
-                <div>
-                  <h3 className="text-sm font-medium mb-1">Participants</h3>
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">
-                    {viewingCompteRendu.participants}
-                  </p>
-                </div>
-              )}
-
-              {viewingCompteRendu.observations && (
-                <div>
-                  <h3 className="text-sm font-medium mb-1">Observations</h3>
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">
-                    {viewingCompteRendu.observations}
-                  </p>
-                </div>
-              )}
-
-              {viewingCompteRendu.decisions && (
-                <div>
-                  <h3 className="text-sm font-medium mb-1">Décisions et actions</h3>
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">
-                    {viewingCompteRendu.decisions}
-                  </p>
-                </div>
-              )}
-
-              {/* ✅ NOUVEAU : Affichage des photos avec images */}
-              {viewingCompteRendu.photos && viewingCompteRendu.photos.length > 0 && (
-                <div>
-                  <h3 className="text-sm font-medium mb-2">Photos</h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    {viewingCompteRendu.photos.map((photo, index) => (
-                      <div key={index} className="space-y-1">
-                        <StorageImage 
-                          src={photo.url} 
-                          alt={photo.description || `Photo ${index + 1}`}
-                          className="w-full aspect-square object-cover rounded-md border cursor-pointer hover:opacity-90 transition"
-                          onClick={() => openStorageFile(photo.url)}
-                        />
-                        {photo.description && (
-                          <p className="text-xs text-slate-600">{photo.description}</p>
-                        )}
-                      </div>
-                    ))}
+      {/* Liste */}
+      {filtres.length === 0 ? (
+        <div className="p-8 rounded-lg border border-dashed text-center text-slate-500">
+          <FileText className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+          {recherche ? 'Aucun compte rendu ne correspond à votre recherche.' : 'Aucun compte rendu sur ce chantier pour le moment.'}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filtres.map((cr) => {
+            const act = actionsDe(cr.id);
+            return (
+              <div key={cr.id} className="flex items-center gap-2 p-3 rounded-lg border bg-white hover:border-primary/50 hover:shadow-sm transition">
+                <button type="button" onClick={() => setOuvertId(cr.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
+                  <div className="w-14 flex-shrink-0 px-1 py-1.5 rounded border bg-slate-50 text-center">
+                    <p className="text-sm font-bold leading-none">{formatDateCR(cr.date).slice(0, 5)}</p>
+                    <p className="text-[10px] text-slate-500">{formatDateCR(cr.date).slice(6)}</p>
                   </div>
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-2 pt-4 border-t">
-                <Button variant="outline" onClick={handleCloseViewModal}>
-                  Fermer
-                </Button>
-                <Button onClick={() => handleDownloadPDF(viewingCompteRendu)}>
-                  <Download className="mr-2 h-4 w-4" />
-                  Télécharger
-                </Button>
-                <Button onClick={() => {
-                  handleCloseViewModal();
-                  handleOpenModal(viewingCompteRendu);
-                }}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Modifier
-                </Button>
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-slate-800 leading-snug break-words">{cr.titre}</p>
+                    <p className="text-xs text-slate-500 flex flex-wrap gap-x-3">
+                      {cr.participants && <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{cr.participants.length > 40 ? `${cr.participants.slice(0, 40)}…` : cr.participants}</span>}
+                      {cr.photos?.length > 0 && <span className="inline-flex items-center gap-1"><Camera className="h-3 w-3" />{cr.photos.length}</span>}
+                      {act.total > 0 && <span className="inline-flex items-center gap-1"><ListTodo className="h-3 w-3" />{act.faites} / {act.total}</span>}
+                    </p>
+                  </div>
+                </button>
+                <MenuActionsCQ titre="Actions sur le compte rendu" actions={[
+                  { label: 'Ouvrir', icon: FolderOpen, onClick: () => setOuvertId(cr.id) },
+                  { label: 'Télécharger le PDF', icon: Download, onClick: () => telechargerCompteRenduPdf(cr, chantier?.nomchantier, lignesParDestination(cr.id)) },
+                  { label: 'Supprimer', icon: Trash2, onClick: () => handleSupprimer(cr), danger: true },
+                ]} />
               </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Actions de tous les comptes rendus */}
+      {avecActions.length > 0 && (
+        <Card>
+          <CardContent className="p-4 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-lg font-semibold flex items-center gap-2"><ListTodo className="h-5 w-5 text-primary" />Actions des comptes rendus</h3>
+              <span className="text-sm text-slate-600">{totalFaites} / {totalActions} faite(s)</span>
+            </div>
+            {avecActions.map(({ cr, total, faites }) => (
+              <div key={cr.id} className="rounded-lg border p-3 bg-slate-50/50">
+                <button type="button" onClick={() => setOuvertId(cr.id)} className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 hover:text-primary text-left">
+                  {cr.titre}
+                  <span className="text-xs font-normal text-slate-500">{formatDateCR(cr.date)} · {faites} / {total} faite(s)</span>
+                </button>
+                <TableauxActions lien={lienCompteRendu(cr)} ajoutPossible={false} masquerVides />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

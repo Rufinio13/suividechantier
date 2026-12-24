@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useChantier } from '@/context/ChantierContext.jsx';
 import { useSAV } from '@/context/SAVContext.jsx';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Clock, CheckCircle, GanttChartSquare, Wrench } from 'lucide-react';
 import { GlobalGanttChart } from '@/components/dashboard/GlobalGanttChart.jsx';
@@ -47,90 +46,50 @@ export function Dashboard() {
   const chantiersReceptionnesCount = chantiers.filter(c => c.statut === 'Réceptionné').length;
   const savOuvertes = demandesSAV ? demandesSAV.filter(s => !s.constructeur_valide).length : 0;
 
-  const chantiersRecents = [...chantiers]
-    .sort((a, b) => {
-      const dateA = a.dateDebut ? new Date(a.dateDebut) : new Date(0);
-      const dateB = b.dateDebut ? new Date(b.dateDebut) : new Date(0);
-      return dateB - dateA;
-    })
-    .slice(0, 3);
 
   const handleStatutCardClick = (statut) => {
     navigate(`/chantiers?statut=${encodeURIComponent(statut)}`);
   };
 
-  return (
-    <div className="space-y-8">
+  // Cases de statut : côte à côte sur téléphone comme sur PC
+  const cases = [
+    { cle: 'encours', libelle: 'En cours', libelleLong: 'Chantiers en cours', valeur: chantiersEnCoursCount, icone: Clock,
+      fond: '#683B11', texte: '#ffffff', onClick: () => handleStatutCardClick('En cours') },
+    { cle: 'receptionnes', libelle: 'Réceptionnés', libelleLong: 'Chantiers réceptionnés', valeur: chantiersReceptionnesCount, icone: CheckCircle,
+      fond: '#9FC760', texte: '#2d5a0e', onClick: () => handleStatutCardClick('Réceptionné') },
+    { cle: 'sav', libelle: 'SAV', libelleLong: 'SAV ouverts', valeur: savOuvertes, icone: Wrench,
+      fond: '#F8B45B', texte: '#633806', onClick: () => navigate('/sav') },
+  ];
 
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight" style={{ color: '#683B11' }}>
-          Tableau de bord
-        </h1>
-      </div>
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight" style={{ color: '#683B11' }}>
+        Tableau de bord
+      </h1>
 
       {/* Statistiques */}
       <motion.div
-        className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+        className="grid grid-cols-3 gap-2 sm:gap-4"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.1 }}
       >
-        {/* Chantiers en cours */}
-        <Card
-          className="text-white hover:shadow-xl cursor-pointer transition-all border-0"
-          style={{ background: '#683B11' }}
-          onClick={() => handleStatutCardClick('En cours')}
-        >
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium opacity-85">Chantiers en cours</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <span className="text-4xl font-bold">{chantiersEnCoursCount}</span>
-              <Clock className="h-9 w-9 opacity-30" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Chantiers réceptionnés */}
-        <Card
-          className="hover:shadow-xl cursor-pointer transition-all border-0"
-          style={{ background: '#9FC760' }}
-          onClick={() => handleStatutCardClick('Réceptionné')}
-        >
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium" style={{ color: '#2d5a0e', opacity: 0.85 }}>
-              Chantiers réceptionnés
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <span className="text-4xl font-bold" style={{ color: '#2d5a0e' }}>{chantiersReceptionnesCount}</span>
-              <CheckCircle className="h-9 w-9" style={{ color: '#2d5a0e', opacity: 0.3 }} />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* SAV Ouverts */}
-        <Link to="/sav">
-          <Card
-            className="h-full hover:shadow-xl transition-all border-0"
-            style={{ background: '#F8B45B' }}
+        {cases.map(({ cle, libelle, libelleLong, valeur, icone: Icone, fond, texte, onClick }) => (
+          <button
+            key={cle}
+            type="button"
+            onClick={onClick}
+            className="relative overflow-hidden rounded-xl p-3 sm:p-5 text-left shadow-sm hover:shadow-lg active:scale-[0.98] transition-all"
+            style={{ background: fond, color: texte }}
           >
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-medium" style={{ color: '#633806', opacity: 0.85 }}>
-                SAV Ouverts
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <span className="text-4xl font-bold" style={{ color: '#633806' }}>{savOuvertes}</span>
-                <Wrench className="h-9 w-9" style={{ color: '#633806', opacity: 0.3 }} />
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
+            <p className="text-xs sm:text-sm font-medium opacity-90 leading-tight">
+              <span className="sm:hidden">{libelle}</span>
+              <span className="hidden sm:inline">{libelleLong}</span>
+            </p>
+            <p className="mt-1 text-3xl sm:text-4xl font-bold leading-none">{valeur}</p>
+            <Icone className="absolute right-2 bottom-2 sm:right-4 sm:bottom-4 h-6 w-6 sm:h-9 sm:w-9 opacity-25" />
+          </button>
+        ))}
       </motion.div>
 
       {/* Planning Gantt */}
@@ -140,16 +99,19 @@ export function Dashboard() {
         transition={{ duration: 0.3, delay: 0.15 }}
       >
         <Card className="border border-[#e8e2d9] shadow-sm bg-white">
-          <CardHeader>
+          <CardHeader className="px-3 py-3 sm:px-6 sm:py-4">
             <CardTitle
-              className="text-lg flex items-center font-bold uppercase tracking-wide"
+              className="text-base sm:text-lg flex items-center font-bold uppercase tracking-wide"
               style={{ color: '#683B11', letterSpacing: '0.5px' }}
             >
-              <GanttChartSquare className="mr-3 h-5 w-5" style={{ color: '#F8B45B' }} />
-              Planning des chantiers en cours
+              <GanttChartSquare className="mr-2 sm:mr-3 h-5 w-5" style={{ color: '#F8B45B' }} />
+              Planning
+              <span className="ml-2 text-xs sm:text-sm font-normal normal-case tracking-normal text-slate-500">
+                {chantiersEnCoursPourGantt.length} chantier(s) en cours
+              </span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 pb-3 sm:px-6 sm:pb-6">
             {chantiersEnCoursPourGantt.length > 0 ? (
               <GlobalGanttChart
                 chantiers={chantiersEnCoursPourGantt}
@@ -166,7 +128,6 @@ export function Dashboard() {
           </CardContent>
         </Card>
       </motion.div>
-
     </div>
   );
 }

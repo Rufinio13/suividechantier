@@ -20,10 +20,16 @@ export const titreNoteActions = (audit) => `Actions audit du ${formatDateAudit(a
 
 const categorieDe = (c) => c.categorie || 'journal';
 
-/** Notes des commentaires qui portent les actions de l'audit, et fonctions pour les modifier. */
-export function useActionsAudit(audit) {
+/**
+ * Lien entre un document (audit, compte rendu…) et ses notes d'actions dans les commentaires.
+ * { champ: colonne de commentaires_chantier, id, chantierId, titre: titre des notes créées }
+ */
+export const lienAudit = (audit) => ({ champ: 'audit_id', id: audit.id, chantierId: audit.chantier_id, titre: titreNoteActions(audit) });
+
+/** Notes des commentaires qui portent les actions d'un document, et fonctions pour les modifier. */
+export function useActionsLiees(lien) {
   const { commentaires, addCommentaire, modifierLignes } = useCommentaires();
-  const notesAudit = commentaires.filter((c) => c.audit_id === audit.id);
+  const notesAudit = commentaires.filter((c) => c[lien.champ] === lien.id);
   const noteDe = (categorie) => notesAudit.find((c) => categorieDe(c) === categorie) || null;
   const lignesDe = (categorie) => { const n = noteDe(categorie); return n ? parseTaches(n.texte) : []; };
 
@@ -31,7 +37,7 @@ export function useActionsAudit(audit) {
     const ligne = { id: nouvelId(), checked: false, importance: 'normale', ...point };
     const note = noteDe(categorie);
     if (note) return modifierLignes(note.id, (l) => [...l, ligne]);
-    return addCommentaire(audit.chantier_id, titreNoteActions(audit), JSON.stringify([ligne]), categorie, { audit_id: audit.id });
+    return addCommentaire(lien.chantierId, lien.titre, JSON.stringify([ligne]), categorie, { [lien.champ]: lien.id });
   };
 
   const modifier = (categorie) => async (transformer) => {
@@ -52,15 +58,17 @@ export function useActionsAudit(audit) {
   };
 }
 
+export const useActionsAudit = (audit) => useActionsLiees(lienAudit(audit));
+
 /**
  * Tableaux d'actions d'un audit, un par destination (Chantier, BE).
  * - ajoutPossible : affiche la saisie d'une nouvelle action (dans l'audit)
  * - masquerVides : n'affiche que les destinations qui ont des actions (liste sous les audits)
  */
-export function TableauxActionsAudit({ audit, ajoutPossible = true, masquerVides = false }) {
+export function TableauxActions({ lien, ajoutPossible = true, masquerVides = false }) {
   const { toast } = useToast();
   const { auteur } = useCommentaires();
-  const { lignesDe, ajouterAction, modifier } = useActionsAudit(audit);
+  const { lignesDe, ajouterAction, modifier } = useActionsLiees(lien);
 
   const erreur = (message, error) => {
     console.error(message, error);
@@ -103,6 +111,8 @@ export function TableauxActionsAudit({ audit, ajoutPossible = true, masquerVides
     </div>
   );
 }
+
+export const TableauxActionsAudit = ({ audit, ...props }) => <TableauxActions lien={lienAudit(audit)} {...props} />;
 
 /** Carte « Actions d'amélioration » affichée dans un audit. */
 export function ActionsAudit({ audit }) {

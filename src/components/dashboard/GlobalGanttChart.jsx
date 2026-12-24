@@ -26,7 +26,8 @@ const ROW_HEIGHT = 40;
 const DAY_GAP = 2;
 const CHANTIER_COL_WIDTH_DESKTOP = 200;
 const CHANTIER_COL_WIDTH_TABLET = 150;
-const CHANTIER_COL_WIDTH_MOBILE = 100;
+const CHANTIER_COL_WIDTH_MOBILE = 90;
+const JOURS_VISIBLES_MOBILE = 7; // sur téléphone, le planning est cadré sur 1 semaine
 
 const JOURS_FERIES = [
   { month: 1, day: 1 }, { month: 5, day: 1 }, { month: 5, day: 8 },
@@ -56,6 +57,18 @@ export function GlobalGanttChart({ chantiers, taches, initialStartDate, sousTrai
   const scrollContainerRef = useRef(null);
   const hasScrolledToToday = useRef(false);
   const cleanTaches = useMemo(() => taches || [], [taches]);
+
+  const [legendeOuverte, setLegendeOuverte] = useState(false);
+
+  // Téléphone : largeur des jours calculée pour voir 1 semaine sans zoomer
+  useEffect(() => {
+    if (window.innerWidth >= 640 || !scrollContainerRef.current) return;
+    const dispo = scrollContainerRef.current.clientWidth;
+    if (dispo > 0) {
+      const largeur = Math.floor(dispo / JOURS_VISIBLES_MOBILE) - DAY_GAP;
+      setDayWidth(Math.max(MIN_DAY_WIDTH, Math.min(MAX_DAY_WIDTH, largeur)));
+    }
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -205,6 +218,14 @@ export function GlobalGanttChart({ chantiers, taches, initialStartDate, sousTrai
     }
   }, [allDays, dayWidth, targetScrollDay]);
 
+  // Bouton « Aujourd'hui » : revient au lundi de la semaine en cours
+  const allerAujourdhui = () => {
+    if (!scrollContainerRef.current) return;
+    const lundi = allDays.findIndex(day => isSameDay(day, startOfWeek(new Date(), { weekStartsOn: 1 })));
+    const idx = lundi !== -1 ? lundi : allDays.findIndex(day => isSameDay(day, targetScrollDay));
+    if (idx !== -1) scrollContainerRef.current.scrollTo({ left: Math.max(0, getDayPosition(idx)), behavior: 'smooth' });
+  };
+
   const selectTaskAtIndex = (tasksForDay, index, chantierName) => {
     const tache = tasksForDay[index];
     const mode = modeTache(tache);
@@ -294,9 +315,17 @@ export function GlobalGanttChart({ chantiers, taches, initialStartDate, sousTrai
 
   return (
     <>
-      {/* Légende au-dessus du tableau */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs mb-3 px-1">
-        <span className="font-semibold text-slate-700">Légende :</span>
+      {/* Barre d'outils : Aujourd'hui, zoom, légende (repliable sur téléphone) */}
+      <div className="flex items-center gap-1.5 mb-2">
+        <Button variant="outline" size="sm" onClick={allerAujourdhui} className="h-8"><Calendar className="h-3.5 w-3.5 mr-1.5" />Aujourd'hui</Button>
+        <Button variant="outline" size="icon" onClick={handleZoomOut} disabled={dayWidth <= MIN_DAY_WIDTH} className="h-8 w-8" title="Dézoomer"><ZoomOut className="h-3.5 w-3.5" /></Button>
+        <Button variant="outline" size="icon" onClick={handleZoomIn} disabled={dayWidth >= MAX_DAY_WIDTH} className="h-8 w-8" title="Zoomer"><ZoomIn className="h-3.5 w-3.5" /></Button>
+        <button type="button" onClick={() => setLegendeOuverte(o => !o)} className="sm:hidden ml-auto text-xs text-slate-600 underline underline-offset-2">
+          {legendeOuverte ? 'Masquer la légende' : 'Légende'}
+        </button>
+      </div>
+      <div className={`${legendeOuverte ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-x-3 gap-y-2 text-xs mb-3 px-1`}>
+        <span className="font-semibold text-slate-700 hidden sm:inline">Légende :</span>
         <div className="flex items-center gap-1"><div className="w-3 h-3 bg-green-500 rounded"></div><span>À faire</span></div>
         <div className="flex items-center gap-1"><div className="w-3 h-3 bg-yellow-500 rounded"></div><span>Terminée par artisan</span></div>
         <div className="flex items-center gap-1"><div className="w-3 h-3 bg-blue-500 rounded"></div><span>Validée</span></div>
@@ -306,12 +335,7 @@ export function GlobalGanttChart({ chantiers, taches, initialStartDate, sousTrai
       </div>
 
       <div className="overflow-x-auto pb-4 bg-slate-50 p-1 rounded-lg shadow-inner relative">
-        <div className="absolute top-1 right-1 z-30 flex space-x-1">
-          <Button variant="outline" size="icon" onClick={handleZoomIn} disabled={dayWidth >= MAX_DAY_WIDTH} className="h-7 w-7"><ZoomIn className="h-3.5 w-3.5" /></Button>
-          <Button variant="outline" size="icon" onClick={handleZoomOut} disabled={dayWidth <= MIN_DAY_WIDTH} className="h-7 w-7"><ZoomOut className="h-3.5 w-3.5" /></Button>
-        </div>
-
-        <div className="flex mt-2">
+        <div className="flex">
           <div className="flex-shrink-0 bg-slate-200" style={{ width: chantierColWidth }}>
             <div className="h-7 border-r border-slate-300 border-b border-slate-300 flex items-center justify-center bg-slate-200 sticky top-0 z-20"><span className="text-[10px] font-semibold text-slate-700">CHANTIER</span></div>
             <div className="h-6 border-r border-slate-300 border-b border-slate-300 bg-slate-200 sticky top-7 z-20"></div>
