@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CheckCircle, AlertCircle, HelpCircle, XCircle, CalendarPlus, Edit2 as EditIcon, Trash2, Save, Camera } from 'lucide-react';
 import { PointControleFormModal } from '@/components/controle-qualite/PointControleFormModal';
 import { ImageUploadCQ } from '@/components/controle-qualite/ImageUploadCQ';
+import { MenuActionsCQ } from '@/components/controle-qualite/MenuActionsCQ.jsx';
 import { useChantier } from '@/context/ChantierContext';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabaseClient';
@@ -107,38 +108,57 @@ export function PointControleResultatItem({
     } finally { setIsSending(false); }
   };
 
+  // Bouton Photos : icône sur ordinateur, icône + libellé sur téléphone
+  const boutonPhotos = (
+    <Button variant="ghost" size="sm" onClick={handleCameraClick}
+      title={nbPhotos > 0 ? `${nbPhotos} photo(s) - afficher / ajouter` : 'Ajouter des photos'}
+      className={`relative h-8 px-2 ${nbPhotos > 0 ? 'text-blue-600' : 'text-slate-500'} hover:bg-slate-100`}>
+      <Camera size={16} />
+      <span className="ml-1.5 text-xs md:hidden">Photos</span>
+      {nbPhotos > 0 && (
+        <span className="absolute -top-1 left-5 md:left-auto md:-right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] leading-4 text-center">{nbPhotos}</span>
+      )}
+    </Button>
+  );
+
+  const menuPoint = (
+    <MenuActionsCQ
+      titre="Actions sur le point"
+      actions={[
+        { label: 'Modifier le point', icon: EditIcon, onClick: () => setIsPointFormModalOpen(true) },
+        { label: 'Supprimer le point', icon: Trash2, onClick: () => handleDeletePoint({ stopPropagation() {} }), danger: true },
+      ]}
+    />
+  );
+
   return (
     <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="p-3 border rounded-md bg-slate-50 hover:shadow-sm transition-shadow">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-        <div className="flex-grow mb-2 sm:mb-0 min-w-0">
-          <div className="flex items-center flex-wrap gap-x-1">
-            <p className="text-sm font-medium text-slate-800 break-words min-w-0">{point.libelle}</p>
-            <div className="flex items-center flex-shrink-0">
-              <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setIsPointFormModalOpen(true); }} className="h-6 w-6 ml-1 text-slate-500 hover:text-slate-700"><EditIcon size={14} /></Button>
-              <Button variant="ghost" size="icon" onClick={handleDeletePoint} className="h-6 w-6 ml-1 text-red-400 hover:text-red-600"><Trash2 size={14} /></Button>
-            </div>
+      {/* Téléphone : libellé + ⋮, puis C / NC / SO sur toute la largeur, puis Photos.
+          Ordinateur : libellé | Photos | C / NC / SO | ⋮ sur une seule ligne. */}
+      <div className="flex flex-col md:flex-row md:items-center gap-2">
+        <div className="flex items-start gap-1 flex-1 min-w-0">
+          <div className="flex-1 min-w-0 pt-1 md:pt-0">
+            <p className="text-sm font-medium text-slate-800 leading-snug break-words">{point.libelle}</p>
+            {point.description && <p className="text-xs text-slate-500 mt-0.5">{point.description}</p>}
           </div>
-          {point.description && <p className="text-xs text-slate-500 mt-0.5">{point.description}</p>}
+          <div className="md:hidden">{menuPoint}</div>
         </div>
-        <div className="flex-shrink-0 flex items-center space-x-1.5">
-          <Button variant="outline" size="sm" onClick={handleCameraClick}
-            title={nbPhotos > 0 ? `${nbPhotos} photo(s) - afficher / ajouter` : 'Ajouter des photos'}
-            className={`relative px-2 ${nbPhotos > 0 ? 'text-blue-600 border-blue-300' : 'text-slate-500'} hover:bg-slate-100`}>
-            <Camera size={16} />
-            {nbPhotos > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] leading-4 text-center">{nbPhotos}</span>
-            )}
-          </Button>
-          {resultatOptions.map(opt => (
-            <Button key={opt.value} variant={currentData.resultat === opt.value ? 'default' : 'outline'} size="sm"
-              onClick={() => handleResultatButtonClick(opt.value)}
-              className={`min-w-[50px] transition-all duration-150 ease-in-out ${currentData.resultat === opt.value
-                ? (opt.value === 'C' ? 'bg-green-500 hover:bg-green-600' : opt.value === 'NC' ? 'bg-red-500 hover:bg-red-600' : 'bg-gray-500 hover:bg-gray-600') + ' text-white'
-                : 'text-slate-700 hover:bg-slate-100'}`}>
-              {opt.label}
-            </Button>
-          ))}
+        <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-1.5 flex-shrink-0">
+          <div className="hidden md:block">{boutonPhotos}</div>
+          <div className="grid grid-cols-3 gap-1.5 md:flex md:items-center">
+            {resultatOptions.map(opt => (
+              <Button key={opt.value} variant={currentData.resultat === opt.value ? 'default' : 'outline'} size="sm"
+                onClick={() => handleResultatButtonClick(opt.value)}
+                className={`h-9 md:h-8 md:min-w-[50px] transition-all duration-150 ease-in-out ${currentData.resultat === opt.value
+                  ? (opt.value === 'C' ? 'bg-green-500 hover:bg-green-600' : opt.value === 'NC' ? 'bg-red-500 hover:bg-red-600' : 'bg-gray-500 hover:bg-gray-600') + ' text-white'
+                  : 'text-slate-700 hover:bg-slate-100'}`}>
+                {opt.label}
+              </Button>
+            ))}
+          </div>
+          <div className="md:hidden -ml-1">{boutonPhotos}</div>
+          <div className="hidden md:block">{menuPoint}</div>
         </div>
       </div>
 

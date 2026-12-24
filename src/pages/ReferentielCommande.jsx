@@ -1,130 +1,106 @@
-import React, { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
+// Référentiel Commande : modèles de commandes de la société, édités sur place
+// (même visuel que le référentiel contrôle qualité).
+import React, { useMemo, useState } from 'react';
 import { useReferentielCommande } from '@/context/ReferentielCommandeContext.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Package } from 'lucide-react';
-import { ModeleCommandeForm } from '@/components/referentiel-commande/ModeleCommandeForm.jsx';
-import { ModeleCommandeItem } from '@/components/referentiel-commande/ModeleCommandeItem.jsx';
+import { useToast } from '@/components/ui/use-toast';
+import { Plus, Search, Package, Loader2 } from 'lucide-react';
+import { ModeleCommandeEditeur } from '@/components/referentiel-commande/ModeleCommandeEditeur.jsx';
 
 export function ReferentielCommande() {
   const { modelesCommande, addModeleCommande, updateModeleCommande, deleteModeleCommande, loading, nomsociete } = useReferentielCommande();
-  
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingModele, setEditingModele] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const { toast } = useToast();
+  const [recherche, setRecherche] = useState('');
+  const [creation, setCreation] = useState(false);
+  const [titreNouveau, setTitreNouveau] = useState('');
+  const [nouveauId, setNouveauId] = useState(null);
 
-  // Recherche et tri
-  const filteredModeles = useMemo(() => {
+  const modeles = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
     return (modelesCommande || [])
-      .filter(modele => {
-        const titreMatch = modele.titre?.toLowerCase().includes(searchTerm.toLowerCase());
-        const descMatch = modele.description?.toLowerCase().includes(searchTerm.toLowerCase());
-        return titreMatch || descMatch;
-      })
-      .sort((a, b) => a.titre.localeCompare(b.titre));
-  }, [modelesCommande, searchTerm]);
+      .filter((m) => !q
+        || m.titre?.toLowerCase().includes(q)
+        || m.description?.toLowerCase().includes(q)
+        || (m.commandes_types || []).some((c) => c?.nom?.toLowerCase().includes(q)))
+      .sort((a, b) => (a.titre || '').localeCompare(b.titre || ''));
+  }, [modelesCommande, recherche]);
 
-  const handleOpenModal = (modele = null) => {
-    setEditingModele(modele);
-    setIsModalOpen(true);
+  const creer = async (donnees) => {
+    try {
+      const { data } = await addModeleCommande({ description: '', commandes_types: [], ...donnees, nomsociete });
+      setNouveauId(data?.id || null);
+      return true;
+    } catch (e) {
+      console.error('❌ Création modèle commande:', e);
+      toast({ variant: 'destructive', title: 'Création impossible', description: e.message });
+      return false;
+    }
   };
 
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setEditingModele(null);
+  const handleCreer = async () => {
+    const t = titreNouveau.trim();
+    if (!t) return;
+    if (await creer({ titre: t })) { setTitreNouveau(''); setCreation(false); }
   };
 
-  const handleDeleteModele = (id) => {
-    const modeleToDelete = modelesCommande.find(m => m.id === id);
-    if (
-      window.confirm(
-        `Êtes-vous sûr de vouloir supprimer le modèle "${modeleToDelete?.titre}" ?`
-      )
-    ) {
-      deleteModeleCommande(id);
+  const handleDupliquer = (m) => creer({
+    titre: `${m.titre} (copie)`, description: m.description || '', commandes_types: (m.commandes_types || []).map((c) => ({ ...c })),
+  });
+
+  const handleSupprimer = async (m) => {
+    if (!window.confirm(`Supprimer le modèle « ${m.titre} » ?`)) return;
+    try {
+      await deleteModeleCommande(m.id);
+      toast({ title: 'Modèle supprimé' });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Suppression impossible', description: e.message });
     }
   };
 
   if (loading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        Chargement du référentiel...
-      </div>
-    );
+    return <div className="flex justify-center items-center h-40 text-slate-500"><Loader2 className="h-5 w-5 mr-2 animate-spin" />Chargement du référentiel…</div>;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Référentiel Commandes</h1>
-          <p className="text-muted-foreground">
-            Gérez vos modèles de commandes réutilisables (Société : {nomsociete})
-          </p>
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input placeholder="Rechercher un modèle ou une commande…" value={recherche}
+            onChange={(e) => setRecherche(e.target.value)} className="pl-8" />
         </div>
-        <Button onClick={() => handleOpenModal()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Nouveau Modèle
-        </Button>
+        {!creation && <Button onClick={() => setCreation(true)}><Plus className="mr-2 h-4 w-4" />Nouveau modèle</Button>}
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Rechercher un modèle (titre, description...)"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-8 max-w-md"
-        />
-      </div>
-
-      {filteredModeles.length > 0 ? (
-        <motion.div
-          className="space-y-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ staggerChildren: 0.1 }}
-        >
-          {filteredModeles.map(modele => (
-            <ModeleCommandeItem
-              key={modele.id}
-              modele={modele}
-              onEdit={() => handleOpenModal(modele)}
-              onDelete={() => handleDeleteModele(modele.id)}
-            />
-          ))}
-        </motion.div>
-      ) : (
-        <div className="flex flex-col items-center justify-center py-12 text-center">
-          <div className="rounded-full bg-muted p-3 mb-4">
-            <Package className="h-8 w-8 text-muted-foreground" />
+      {creation && (
+        <div className="flex flex-col sm:flex-row gap-2 p-3 rounded-lg border bg-white">
+          <Input autoFocus value={titreNouveau} onChange={(e) => setTitreNouveau(e.target.value)} placeholder="Nom du modèle (ex. Maison plain-pied)"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleCreer(); if (e.key === 'Escape') setCreation(false); }} className="flex-1" />
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => { setCreation(false); setTitreNouveau(''); }}>Annuler</Button>
+            <Button onClick={handleCreer} disabled={!titreNouveau.trim()}>Créer</Button>
           </div>
-          <h3 className="text-lg font-medium">Aucun modèle trouvé</h3>
-          <p className="text-muted-foreground mt-1 mb-4">
-            {searchTerm
-              ? "Aucun modèle ne correspond à votre recherche."
-              : "Commencez par créer des modèles pour standardiser vos commandes."}
-          </p>
-
-          {!searchTerm && (
-            <Button onClick={() => handleOpenModal()}>
-              <Plus className="mr-2 h-4 w-4" />
-              Créer un modèle
-            </Button>
-          )}
         </div>
       )}
 
-      {isModalOpen && (
-        <ModeleCommandeForm
-          isOpen={isModalOpen}
-          onClose={closeModal}
-          modele={editingModele}
-          addModeleCommande={addModeleCommande}
-          updateModeleCommande={updateModeleCommande}
-          nomsociete={nomsociete}
-        />
+      {modeles.length > 0 ? (
+        <div className="space-y-3">
+          {modeles.map((m) => (
+            <ModeleCommandeEditeur key={m.id} modele={m} ouvertParDefaut={m.id === nouveauId}
+              updateModeleCommande={updateModeleCommande}
+              onDupliquer={() => handleDupliquer(m)}
+              onSupprimer={() => handleSupprimer(m)} />
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-12 text-center">
+          <div className="rounded-full bg-muted p-3 mb-4"><Package className="h-8 w-8 text-muted-foreground" /></div>
+          <h3 className="text-lg font-medium">Aucun modèle trouvé</h3>
+          <p className="text-muted-foreground mt-1">
+            {recherche ? 'Aucun modèle ne correspond à votre recherche.' : 'Créez un premier modèle pour préparer les commandes de vos chantiers.'}
+          </p>
+        </div>
       )}
     </div>
   );

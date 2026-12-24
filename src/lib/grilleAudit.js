@@ -4,16 +4,18 @@
 // sert de point de départ tant que la société n'a pas enregistré le sien.
 // Chaque audit garde une copie de la grille utilisée (audits_chantier.grille) :
 // modifier le référentiel ne change pas les audits déjà faits.
-// Notation : Bon = 2, Moyen = 1, Mauvais = 0. Un point S.O. retire 2 points du maximum.
+// Notation : Bon = 3, Moyen = 1, Mauvais = 0. Un point S.O. est retiré du maximum.
+// Les résultats sont toujours recalculés à partir des réponses de l'audit : changer le barème
+// ici met à jour tous les audits, y compris ceux déjà faits.
 
 export const NOTES_AUDIT = [
-  { value: 'bon', label: 'Bon', points: 2 },
+  { value: 'bon', label: 'Bon', points: 3 },
   { value: 'moyen', label: 'Moyen', points: 1 },
   { value: 'mauvais', label: 'Mauvais', points: 0 },
   { value: 'so', label: 'S.O.', points: null },
 ];
 
-export const POINTS_MAX_PAR_POINT = 2;
+export const POINTS_MAX_PAR_POINT = 3;
 
 export const GRILLE_AUDIT_DEFAUT = [
   {
@@ -112,9 +114,11 @@ export function calculerScoreAudit(grille = [], resultats = {}) {
   return { sections, score, scoreMax, pourcentage, noteSur20, nbNonRenseignes };
 }
 
+/** Scores d'un audit enregistré, recalculés avec le barème actuel à partir de sa grille et de ses réponses. */
+export const scoreAudit = (audit) => calculerScoreAudit(audit?.grille || [], audit?.resultats || {});
+
 /** Pourcentage d'un audit enregistré (points obtenus / points possibles), null si rien à noter. */
-export const pourcentageAudit = (audit) =>
-  audit?.score_max > 0 ? (Number(audit.score) / Number(audit.score_max)) * 100 : null;
+export const pourcentageAudit = (audit) => scoreAudit(audit).pourcentage;
 
 /** Moyenne des pourcentages d'une liste d'audits (ceux sans note sont ignorés). */
 export function moyenneAudits(audits = []) {

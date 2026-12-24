@@ -9,7 +9,7 @@ import { Plus, Trash2, ArrowUp, ArrowDown, Save, RotateCcw, Loader2, Info } from
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useReferentielAudit } from '@/hooks/useReferentielAudit';
-import { GRILLE_AUDIT_DEFAUT, POINTS_MAX_PAR_POINT, nouvelIdAudit, nbPointsGrille } from '@/lib/grilleAudit';
+import { GRILLE_AUDIT_DEFAUT, NOTES_AUDIT, POINTS_MAX_PAR_POINT, nouvelIdAudit, nbPointsGrille } from '@/lib/grilleAudit';
 
 const copie = (g) => JSON.parse(JSON.stringify(g));
 
@@ -118,7 +118,7 @@ export function ReferentielAuditEditor() {
         <div className="text-sm text-slate-600">
           <p>
             <span className="font-medium text-slate-800">{nbPoints} ligne(s)</span> · note maximale {nbPoints * POINTS_MAX_PAR_POINT} points
-            (Bon = 2, Moyen = 1, Mauvais = 0, un S.O. retire 2 points du maximum)
+            ({NOTES_AUDIT.filter((n) => n.points != null).map((n) => `${n.label} = ${n.points}`).join(', ')}, un S.O. est retiré du maximum)
           </p>
           <p className="text-xs text-slate-500">
             {estEnregistre && updatedAt

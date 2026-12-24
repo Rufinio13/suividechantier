@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { EnteteCategorieCQ } from '@/components/controle-qualite/EnteteCategorieCQ.jsx';
 import { Button } from '@/components/ui/button';
-import { ChevronDown, ChevronRight, Plus, Trash2, Pencil } from 'lucide-react';
+import { Plus, Trash2, Pencil } from 'lucide-react';
 import { PointControleResultatItem } from '@/components/controle-qualite/ControleQualiteListItem.jsx';
 import { PointControleFormModal } from '@/components/controle-qualite/PointControleFormModal';
 
@@ -92,110 +93,21 @@ export function ControleQualiteSousCategorieItem({
 
   return (
     <Card className={`shadow-sm ${isComplete ? 'bg-emerald-50/70' : 'bg-slate-50/50'}`}>
-      <CardHeader 
-        className={`cursor-pointer transition-colors py-2 px-4 ${isComplete ? 'hover:bg-emerald-100/70' : 'hover:bg-slate-100/50'}`}
-        onClick={toggleExpand}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={(e) => { e.stopPropagation(); toggleExpand(); }}
-              className="h-7 w-7 flex-shrink-0"
-            >
-              {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            </Button>
-
-            {isEditingNom ? (
-              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                <input
-                  type="text"
-                  value={editedNom}
-                  onChange={(e) => setEditedNom(e.target.value)}
-                  onBlur={handleSaveNomSousCategorie}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveNomSousCategorie();
-                    if (e.key === 'Escape') handleCancelEditNom();
-                  }}
-                  className="px-2 py-1 border rounded text-sm font-medium"
-                  autoFocus
-                />
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-medium text-slate-700">
-                  {sousCategorie.nom}
-                </h4>
-                {onUpdateNomCategorie && !sousCategorie.isChantierSpecificContainer && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsEditingNom(true);
-                    }}
-                    className="h-5 w-5 text-slate-400 hover:text-slate-600"
-                    title="Modifier le nom de la sous-catégorie"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                )}
-              </div>
-            )}
-            
-            <div className="flex flex-wrap items-center gap-2 sm:ml-2">
-              <span className={`px-2 py-0.5 text-xs font-medium rounded ${isComplete ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
-                {stats.totalPoints} point{stats.totalPoints > 1 ? 's' : ''}
-              </span>
-              {stats.conformes > 0 && (
-                <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">
-                  {stats.conformes} C
-                </span>
-              )}
-              {stats.nonConformes > 0 && (
-                <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded">
-                  {stats.nonConformes} NC
-                </span>
-              )}
-              {stats.sansObjet > 0 && (
-                <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded">
-                  {stats.sansObjet} SO
-                </span>
-              )}
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-            {!sousCategorie.isChantierSpecificContainer && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => { e.stopPropagation(); handleAddPointClick(); }}
-                className="h-7 w-7 text-green-500 hover:text-green-700"
-                title="Ajouter un point de contrôle"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            )}
-
-            {!sousCategorie.isChantierSpecificContainer && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSupprimerSousCategorie();
-                }}
-                className="h-7 w-7 text-red-400 hover:text-red-600"
-                title="Supprimer cette sous-catégorie pour ce chantier"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-      </CardHeader>
+      <EnteteCategorieCQ
+        niveau="sous-categorie"
+        titre={sousCategorie.nom}
+        isExpanded={isExpanded}
+        onToggle={toggleExpand}
+        stats={stats}
+        isComplete={isComplete}
+        edition={isEditingNom ? { valeur: editedNom, onChange: setEditedNom, onValider: handleSaveNomSousCategorie, onAnnuler: handleCancelEditNom } : null}
+        titreMenu="Actions sur la sous-catégorie"
+        actions={sousCategorie.isChantierSpecificContainer ? [] : [
+          { label: 'Ajouter un point de contrôle', icon: Plus, onClick: handleAddPointClick },
+          onUpdateNomCategorie && { label: 'Renommer pour ce chantier', icon: Pencil, onClick: () => { setEditedNom(sousCategorie.nom); setIsEditingNom(true); } },
+          onSupprimerSousCategorie && { label: 'Supprimer pour ce chantier', icon: Trash2, onClick: () => onSupprimerSousCategorie(), danger: true },
+        ]}
+      />
 
       <AnimatePresence>
         {isExpanded && (

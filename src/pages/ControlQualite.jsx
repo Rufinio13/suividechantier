@@ -30,6 +30,7 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
     updatePointControleChantierSpecific,
     deletePointControleChantierSpecific,
     supprimerCategorie,
+    renommerCategorieChantier,
     supprimerSousCategorie,
     ajouterCategorieChantier,
     ajouterSousCategorieChantier,
@@ -346,6 +347,25 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
     }
   }, [chantierId, supprimerCategorie, toast]);
 
+  // Renommage pour ce chantier. Appelé par la catégorie (modeleId, catId, nom)
+  // ou par la sous-catégorie (modeleId, catId, scId, nom).
+  const handleRenommer = useCallback(async (modeleId, categorieId, ...args) => {
+    const [sousCategorieId, nom] = args.length > 1 ? args : [null, args[0]];
+    try {
+      await renommerCategorieChantier(chantierId, modeleId, { categorieId, sousCategorieId }, nom);
+      toast({ title: 'Nom modifié', description: `« ${nom} » (pour ce chantier)` });
+    } catch (err) {
+      console.error('Erreur renommerCategorieChantier:', err);
+      toast({
+        title: 'Erreur',
+        description: err.message === 'Contrôle non trouvé'
+          ? 'Renseignez au moins un point de ce contrôle avant de renommer.'
+          : 'Impossible de modifier le nom.',
+        variant: 'destructive',
+      });
+    }
+  }, [chantierId, renommerCategorieChantier, toast]);
+
   const handleSupprimerSousCategorie = useCallback(async (modeleId, categorieId, sousCategorieId) => {
     if (!window.confirm('Supprimer cette sous-catégorie pour ce chantier ?')) return;
     
@@ -414,6 +434,11 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
     const categoriesSupprimees = controlesSupprimes.categories || [];
     const filteredCategories = combinedCategories.filter(cat => !categoriesSupprimees.includes(cat.id));
 
+    // Noms modifiés pour ce chantier
+    const nomsCategories = controlesSupprimes.noms?.categories || {};
+    const nomsSousCategories = controlesSupprimes.noms?.sous_categories || {};
+    filteredCategories.forEach(cat => { if (nomsCategories[cat.id]) cat.nom = nomsCategories[cat.id]; });
+
     filteredCategories.forEach(cat => {
       const sousCatSpec = sousCategoriesSpecifiques[cat.id] || [];
       cat.sousCategories = [...(cat.sousCategories || []), ...sousCatSpec];
@@ -450,6 +475,7 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
         
         const pointsSupprimes = controlesSupprimes.points?.[cat.id]?.[sc.id] || [];
         sc.pointsControle = sc.pointsControle.filter(p => !pointsSupprimes.includes(p.id));
+        if (nomsSousCategories[sc.id]) sc.nom = nomsSousCategories[sc.id];
       });
     });
 
@@ -560,6 +586,7 @@ export function ControlQualite({ isEmbedded = false, embeddedChantierId = null }
                       onUpdatePointControle={handleUpdatePointControle}
                       onDeletePointControle={handleDeletePointControle}
                       onSupprimerCategorie={() => handleSupprimerCategorie(modele.id, cat.id)}
+                      onUpdateNomCategorie={handleRenommer}
                       onSupprimerSousCategorie={(sousCategorieId) => handleSupprimerSousCategorie(modele.id, cat.id, sousCategorieId)}
                       onAddSousCategorie={(categorieId, categorieNom) => {
                         setSelectedCategorieForSousCategorie({

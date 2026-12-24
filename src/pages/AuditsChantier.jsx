@@ -10,7 +10,7 @@ import { useChantier } from '@/context/ChantierContext.jsx';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
 import { useAuditsChantier } from '@/hooks/useAuditsChantier';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
-import { moyenneAudits, pourcentageAudit } from '@/lib/grilleAudit';
+import { moyenneAudits, pourcentageAudit, scoreAudit } from '@/lib/grilleAudit';
 import { parseTaches } from '@/components/taches/TachesInline.jsx';
 import { couleurNote, formatNote, formatDateAudit } from '@/components/audit/auditUtils';
 
@@ -283,7 +283,7 @@ export function AuditsChantier() {
                         {a.statut === 'brouillon' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">En cours</span>}
                       </p>
                       <p className="text-xs text-slate-500 truncate">
-                        Conducteur : {a.conducteur_nom || 'non renseigné'} · Par {a.auditeur_nom || '-'} · {a.score ?? 0} / {a.score_max ?? 0} pts
+                        Conducteur : {a.conducteur_nom || 'non renseigné'} · Par {a.auditeur_nom || '-'} · {scoreAudit(a).score} / {scoreAudit(a).scoreMax} pts
                       </p>
                     </div>
                     {act?.total > 0 && (

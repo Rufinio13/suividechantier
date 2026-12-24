@@ -416,6 +416,32 @@ export function ReferentielCQProvider({ children }) {
     
   };
 
+  // Renomme une catégorie ou une sous-catégorie pour ce chantier seulement (le modèle ne change pas).
+  // Les noms sont rangés avec les autres personnalisations du chantier :
+  // controles_supprimes.noms = { categories: { [catId]: nom }, sous_categories: { [scId]: nom } }
+  const renommerCategorieChantier = async (chantierId, modeleId, { categorieId, sousCategorieId = null }, nom) => {
+    const existingControle = controles.find(
+      c => c.chantier_id === chantierId && c.modele_cq_id === modeleId
+    );
+    if (!existingControle) throw new Error('Contrôle non trouvé');
+
+    const perso = JSON.parse(JSON.stringify(existingControle.controles_supprimes || {}));
+    perso.noms = perso.noms || {};
+    const cle = sousCategorieId ? 'sous_categories' : 'categories';
+    perso.noms[cle] = { ...(perso.noms[cle] || {}), [sousCategorieId || categorieId]: nom };
+
+    const { data, error } = await supabase
+      .from('controles_qualite')
+      .update({ controles_supprimes: perso, updated_at: new Date().toISOString() })
+      .eq('id', existingControle.id)
+      .select()
+      .single();
+    if (error) throw error;
+
+    setControles(prev => prev.map(c => c.id === existingControle.id ? data : c));
+    return { success: true };
+  };
+
   const supprimerSousCategorie = async (chantierId, modeleId, categorieId, sousCategorieId) => {
     
       const existingControle = controles.find(
@@ -603,6 +629,7 @@ export function ReferentielCQProvider({ children }) {
     updatePointControleChantierSpecific,
     deletePointControleChantierSpecific,
     supprimerCategorie,
+    renommerCategorieChantier,
     supprimerSousCategorie,
     ajouterCategorieChantier,
     ajouterSousCategorieChantier,

@@ -12,7 +12,7 @@ import { format } from 'date-fns';
 import { useAuditsChantier } from '@/hooks/useAuditsChantier';
 import { useReferentielAudit } from '@/hooks/useReferentielAudit';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
-import { moyenneAudits, nbPointsGrille, pourcentageAudit } from '@/lib/grilleAudit';
+import { moyenneAudits, nbPointsGrille, pourcentageAudit, scoreAudit } from '@/lib/grilleAudit';
 import { AuditForm } from '@/components/audit/AuditForm.jsx';
 import { couleurNote, formatNote, formatDateAudit } from '@/components/audit/auditUtils';
 import { TableauxActionsAudit } from '@/components/audit/ActionsAudit.jsx';
@@ -134,7 +134,7 @@ export function AuditChantierTab({ chantier, auditInitialId = null }) {
                   {a.statut === 'brouillon' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">En cours</span>}
                 </p>
                 <p className="text-xs text-slate-500 truncate">
-                  Par {a.auditeur_nom || '-'} · Conducteur : {a.conducteur_nom || 'non renseigné'} · {a.score ?? 0} / {a.score_max ?? 0} pts
+                  Par {a.auditeur_nom || '-'} · Conducteur : {a.conducteur_nom || 'non renseigné'} · {scoreAudit(a).score} / {scoreAudit(a).scoreMax} pts
                 </p>
               </div>
               <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />

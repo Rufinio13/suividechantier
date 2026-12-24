@@ -8,11 +8,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
-import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, RotateCcw, Trash2, Cloud, ListPlus, Camera } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, RotateCcw, Trash2, Cloud, Camera } from 'lucide-react';
 import { NOTES_AUDIT, calculerScoreAudit } from '@/lib/grilleAudit';
 import { useMembresAgence, nomMembre } from '@/hooks/useMembresAgence';
 import { couleurNote, formatNote, STYLES_NOTE_POINT } from '@/components/audit/auditUtils';
-import { ActionsAudit, useActionsAudit, titreNoteActions, DESTINATIONS_ACTION } from '@/components/audit/ActionsAudit.jsx';
+import { ActionsAudit, useActionsAudit, titreNoteActions } from '@/components/audit/ActionsAudit.jsx';
 import { useCommentaires } from '@/context/CommentairesContext.jsx';
 import { ImageUploadCQ } from '@/components/controle-qualite/ImageUploadCQ';
 import { StorageImage } from '@/components/StorageImage.jsx';
@@ -23,8 +23,7 @@ const SANS_CONDUCTEUR = 'aucun';
 export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
   const { toast } = useToast();
   const { membres, getMembre } = useMembresAgence();
-  const { toutes: actions, ajouterAction, notes: notesActions } = useActionsAudit(audit);
-  const [choixActionPour, setChoixActionPour] = useState(null); // point dont on choisit la destination de l'action
+  const { notes: notesActions } = useActionsAudit(audit);
   const { updateCommentaire } = useCommentaires();
   const [resultats, setResultats] = useState(audit.resultats || {});
   const [commentaire, setCommentaire] = useState(audit.commentaire_general || '');
@@ -116,21 +115,6 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
     await viderAttente();
     await enregistrer({ statut: 'termine', resultats, commentaire_general: commentaire });
     toast({ title: 'Audit terminé ✅', description: `Résultat : ${formatNote(scores.pourcentage)}` });
-  };
-
-  // Crée une action à partir d'un point (thème + observation, ou libellé du point)
-  const handleCreerAction = async (point, categorie) => {
-    setChoixActionPour(null);
-    const obs = resultats[point.id]?.observation?.trim();
-    const texte = [point.theme, obs || point.libelle].filter(Boolean).join(' : ');
-    if (actions.some((a) => a.texte === texte) && !window.confirm('Une action identique existe déjà. L’ajouter quand même ?')) return;
-    try {
-      await ajouterAction({ texte, importance: resultats[point.id]?.note === 'mauvais' ? 'haute' : 'normale', qui: audit.conducteur_nom || null }, categorie);
-      toast({ title: `Action ajoutée (${DESTINATIONS_ACTION.find((d) => d.value === categorie)?.label})`, description: texte });
-    } catch (e) {
-      console.error('❌ Création action audit:', e);
-      toast({ variant: 'destructive', title: 'Action non créée', description: e.message });
-    }
   };
 
   const handleRouvrir = () => enregistrer({ statut: 'brouillon' });
@@ -242,50 +226,42 @@ export function AuditForm({ audit, majAudit, supprimerAudit, onClose }) {
               const obsVisible = obsOuvertes[point.id] || !!res.observation;
               const photosPoint = res.photos || [];
               const photosVisibles = photosOuvertes[point.id];
+              const icones = (
+                <>
+                  <Button type="button" size="sm" variant="ghost" className={`relative h-8 px-2 md:w-8 md:px-0 ${photosPoint.length ? 'text-blue-600' : 'text-slate-500 md:text-slate-400'}`}
+                    title={photosPoint.length ? `${photosPoint.length} photo(s)` : 'Ajouter des photos'} onClick={() => setPhotosOuvertes((o) => ({ ...o, [point.id]: !photosVisibles }))}>
+                    <Camera className="h-4 w-4" /><span className="ml-1.5 text-xs md:hidden">Photos</span>
+                    {photosPoint.length > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-blue-600 text-white text-[9px] leading-[15px] text-center">{photosPoint.length}</span>
+                    )}
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className={`h-8 px-2 md:w-8 md:px-0 ${res.observation ? 'text-blue-600' : 'text-slate-500 md:text-slate-400'}`}
+                    title="Observation" onClick={() => setObsOuvertes((o) => ({ ...o, [point.id]: !obsVisible }))}>
+                    <MessageSquarePlus className="h-4 w-4" /><span className="ml-1.5 text-xs md:hidden">Commentaire</span>
+                  </Button>
+                </>
+              );
               return (
                 <div key={point.id} className="p-3 rounded-md border bg-slate-50">
+                  {/* Téléphone : texte, puis boutons de note sur toute la largeur, puis Photos / Commentaire.
+                      Ordinateur : texte | boutons de note | icônes sur une seule ligne. */}
                   <div className="flex flex-col md:flex-row md:items-center gap-2">
                     <p className="flex-1 text-sm min-w-0">
                       <span className="text-slate-500 mr-1">{numero}.</span>
                       {point.theme && <span className="font-semibold text-slate-800">{point.theme} : </span>}
                       <span className="text-slate-700">{point.libelle}</span>
                     </p>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <div className="grid grid-cols-4 gap-1.5 md:flex md:items-center flex-shrink-0">
                       {NOTES_AUDIT.map((n) => (
                         <Button key={n.value} type="button" size="sm" variant="outline" disabled={termine}
                           onClick={() => choisirNote(point.id, n.value)}
-                          className={`min-w-[64px] ${res.note === n.value ? STYLES_NOTE_POINT[n.value] : 'text-slate-700'}`}>
+                          className={`px-1 md:min-w-[64px] ${res.note === n.value ? STYLES_NOTE_POINT[n.value] : 'text-slate-700'}`}>
                           {n.label}
                         </Button>
                       ))}
-                      <Button type="button" size="icon" variant="ghost" className={`h-8 w-8 ${choixActionPour === point.id ? 'text-primary bg-white' : 'text-slate-400'} hover:text-primary`}
-                        title="Créer une action à partir de ce point" onClick={() => setChoixActionPour((p) => (p === point.id ? null : point.id))}>
-                        <ListPlus className="h-4 w-4" />
-                      </Button>
-                      <Button type="button" size="icon" variant="ghost" className={`relative h-8 w-8 ${photosPoint.length ? 'text-blue-600' : 'text-slate-400'}`}
-                        title={photosPoint.length ? `${photosPoint.length} photo(s)` : 'Ajouter des photos'} onClick={() => setPhotosOuvertes((o) => ({ ...o, [point.id]: !photosVisibles }))}>
-                        <Camera className="h-4 w-4" />
-                        {photosPoint.length > 0 && (
-                          <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-blue-600 text-white text-[9px] leading-[15px] text-center">{photosPoint.length}</span>
-                        )}
-                      </Button>
-                      <Button type="button" size="icon" variant="ghost" className={`h-8 w-8 ${res.observation ? 'text-blue-600' : 'text-slate-400'}`}
-                        title="Observation" onClick={() => setObsOuvertes((o) => ({ ...o, [point.id]: !obsVisible }))}>
-                        <MessageSquarePlus className="h-4 w-4" />
-                      </Button>
                     </div>
+                    <div className="flex items-center gap-2 md:gap-0 -ml-2 md:ml-0 flex-shrink-0">{icones}</div>
                   </div>
-                  {choixActionPour === point.id && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 p-2 rounded-md bg-white border text-sm">
-                      <span className="text-slate-600">Créer une action pour :</span>
-                      {DESTINATIONS_ACTION.map(({ value, label, icon: Icon }) => (
-                        <Button key={value} type="button" size="sm" variant="outline" onClick={() => handleCreerAction(point, value)}>
-                          <Icon className="h-4 w-4 mr-1" />{label}
-                        </Button>
-                      ))}
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setChoixActionPour(null)}>Annuler</Button>
-                    </div>
-                  )}
                   {!photosVisibles && photosPoint.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {photosPoint.map((ph, i) => (
